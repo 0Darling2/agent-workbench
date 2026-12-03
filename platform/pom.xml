@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  platform = Java Spring Boot 平台后端（方案 B 的 Java 主战场）。
+  阶段 1 只引最小依赖：web(REST+SSE 出口)、webflux(WebClient 流式代理 engine)、actuator(健康/指标)。
+  后续阶段按需加：security(JWT)、data-jpa(业务/注册/台账)、resilience4j(阶段4)、micrometer(阶段7)。
+  为什么不用 Spring Initializr：pom 由 agent 维护并逐阶段注释演进，IDEA 直接导入即可。
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.3.5</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.opsintel</groupId>
+  <artifactId>platform</artifactId>
+  <version>0.1.0</version>
+  <name>opsintel-platform</name>
+  <description>OpsIntel 平台后端：对外入口 + 注册中心 + 网关 + 业务 + 评测存储</description>
+
+  <properties>
+    <java.version>17</java.version>
+  </properties>
+
+  <dependencies>
+    <!-- REST 控制器 + SSE 出口（platform 是浏览器唯一接触面） -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <!-- WebClient：以响应式流把 engine 的 SSE 原样代理给前端，不攒包 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-webflux</artifactId>
+    </dependency>
+    <!-- /actuator/health 等：阶段 7 统一看板的 Java 侧数据源 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>

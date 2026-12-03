@@ -1,0 +1,13 @@
+# platform 配置（阶段 1 / G1）。逐条注释，后续阶段在此长出新配置块。
+server:
+  port: 8080            # 对外端口；前端与 curl 只打这里
+spring:
+  application:
+    name: opsintel-platform
+engine:
+  base-url: http://127.0.0.1:2024   # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info   # G1 只开健康检查；阶段 7 再开 metrics/prometheus

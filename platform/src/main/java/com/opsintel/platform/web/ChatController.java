@@ -1,0 +1,42 @@
+package com.opsintel.platform.web;
+
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.opsintel.platform.engine.EngineClient;
+
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * 对话入口（阶段 1 / G1）：浏览器唯一接触的对话 API。
+ * 职责：收 {threadId?, message} → 必要时建 thread → 把 engine 的 SSE 流代理出去。
+ * 为什么 threadId 可选：首轮对话前端还没有会话 id；由 platform 代建并随流返回首事件前的约定后续阶段补。
+ * 阶段 3 起这里会挂 auth(JWT) 与 Decision Gate 的审批回传端点；G1 先裸跑验证链路。
+ */
+@RestController
+@RequestMapping("/api")
+public class ChatController {
+
+    private final EngineClient engine;
+
+    public ChatController(EngineClient engine) {
+        this.engine = engine;
+    }
+
+    /** 请求体：threadId 为空表示新会话。record 不可变，天然适合做 DTO。 */
+    public record ChatRequest(String threadId, String message) {}
+
+    @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public Flux<ServerSentEvent<String>> chat(@RequestBody ChatRequest request) {
+        // 先决定 thread（已有则直接用），再 flatMapMany 接流：避免在响应式链里 block()
+        Mono<String> threadId = request.threadId() != null
+                ? Mono.just(request.threadId())
+                : engine.createThread();
+        return threadId.flatMapMany(id -> engine.streamChat(id, request.message()));
+    }
+}

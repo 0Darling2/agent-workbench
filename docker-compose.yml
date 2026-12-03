@@ -1,0 +1,19 @@
+# 本地基础设施：一个 Postgres 实例装两个库（业务/平台 与 engine checkpoint 分离），一个 Redis。
+# 为什么双库：platform 与 engine 的数据归属不同（路线 v2 数据归属约定），互不迁移互不锁表。
+# 为什么现在就要 Redis：阶段 3 起熔断计数/登录态/发现缓存都用它；G1 先起着不用。
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: opsintel   # 本地开发口令；生产走环境变量注入，不写死
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro  # 首次启动自动建双库
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+volumes:
+  pgdata:

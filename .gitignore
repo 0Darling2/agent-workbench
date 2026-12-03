@@ -1,0 +1,18 @@
+# 密钥与本地环境：绝不入 git
+.env
+*.env.local
+# Java 构建产物
+target/
+# Python 虚拟环境与缓存
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# 本地数据与 IDE
+pgdata/
+.idea/
+.vscode/
+*.iml
+# 评测产物大文件
+eval/runs/

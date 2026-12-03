@@ -1,0 +1,21 @@
+# engine = Python LangGraph Agent 引擎（方案 B 的 Python 精简区）。
+# 阶段 1 只引最小依赖；版本下限对齐教材仓库（库外本地参照）以便对照学习。
+# 后续阶段按需加：langchain-mcp-adapters(阶段3)、pymilvus/bm25s(阶段2)、mem0ai(阶段5)、e2b(阶段6)。
+[project]
+name = "opsintel-engine"
+version = "0.1.0"
+description = "OpsIntel Agent 引擎：graph/工具/RAG/沙箱，不对外暴露"
+requires-python = ">=3.12"
+dependencies = [
+    "langgraph>=1.2.4",          # 编排内核：checkpoint/interrupt/流式都靠它
+    "langchain>=1.3.4",          # create_agent 与工具协议（langchain 1.x 的 agents API）
+    "langchain-openai>=0.3.0",   # OpenAI 兼容客户端：DeepSeek/DashScope 都走这个协议
+    "langgraph-checkpoint-postgres>=2.0.0",  # checkpoint 落 Postgres（G1 门禁要求）
+]
+
+[dependency-groups]
+dev = ["langgraph-cli[inmem]>=0.2.0"]   # langgraph dev 本地服务器
+
+[tool.uv]
+# 与 教材同款国内镜像，避免拉包慢
+index-url = "https://mirrors.aliyun.com/pypi/simple/"

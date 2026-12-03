@@ -1,0 +1,65 @@
+package com.opsintel.platform.engine;
+
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+/**
+ * engine 客户端（阶段 1 / G1）：platform 与 Python engine 之间的"双向 REST + SSE"契约的 Java 侧实现。
+ * 职责：1) 没有 thread 时先建 thread；2) 发起流式 run 并把 SSE 事件原样透传。
+ * 为什么透传不解析：G1 只验证"流不断、工具能调、checkpoint 落库"；
+ *   token 级计费/审计过滤器是阶段 7 的事，现在解析反而引入不必要的耦合。
+ * 契约参照：langgraph server 的 POST /threads 与 POST /threads/{id}/runs/stream（stream_mode=messages）。
+ *教材仓库参照：app/agents/mcp/documentation.py 的"单点故障不阻塞"思想在这里体现为超时/错误后续阶段加 resilience4j。
+ */
+@Component
+public class EngineClient {
+
+    private final WebClient webClient;
+
+    public EngineClient(@Value("${engine.base-url}") String baseUrl) {
+        // baseUrl 走配置而非写死：换环境（docker/云）只改 application.yml
+        this.webClient = WebClient.builder().baseUrl(baseUrl).build();
+    }
+
+    /** 建会话 thread：LangGraph 的 checkpoint 以 thread_id 为键，所以"会话"必须先有 id。 */
+    public Mono<String> createThread() {
+        return webClient.post()
+                .uri("/threads")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of())                       // 空 metadata；阶段 3 起带 user_id 等隔离字段
+                .retrieve()
+                .bodyToMono(JsonNode.class)
+                .map(node -> node.get("thread_id").asText());
+    }
+
+    /**
+     * 流式对话：返回 SSE 事件流（每个事件是一段模型输出/工具事件）。
+     * stream_mode=messages：要 token 级增量而不是整图状态快照，前端才能打字机效果。
+     * assistant_id=opsintel：对应 engine/langgraph.json 里注册的 graph 名。
+     */
+    public Flux<ServerSentEvent<String>> streamChat(String threadId, String message) {
+        Map<String, Object> body = Map.of(
+                "assistant_id", "opsintel",
+                "input", Map.of("messages", List.of(Map.of("role", "user", "content", message))),
+                "stream_mode", "messages");
+        return webClient.post()
+                .uri("/threads/{id}/runs/stream", threadId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM)
+                .bodyValue(body)
+                .retrieve()
+                .bodyToFlux(new ParameterizedTypeReference<ServerSentEvent<String>>() {});
+    }
+}
