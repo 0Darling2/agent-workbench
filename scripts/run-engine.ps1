@@ -14,5 +14,8 @@ Get-Content "$root\engine\.env" | ForEach-Object {
 }
 $env:PYTHONUTF8 = '1'
 Push-Location "$root\engine"
-uv run langgraph dev --n-jobs-per-worker 5 --no-browser --port 2024
+# --no-reload（cli.py:442 有此开关）：inmem 每 10s 刷盘 .langgraph_api/*.pckl 会被 watchfiles
+# 误判为代码变更→每 10s 重载一次，请求打在重载间隙的旧代码上（阶段2 首跑 500 的真根因）。
+# 关掉自动重载后改代码需手动重启本脚本，换来评测/对话期间进程稳定。
+uv run langgraph dev --n-jobs-per-worker 5 --no-browser --no-reload --port 2024
 Pop-Location

@@ -4,6 +4,15 @@ server:
 spring:
   application:
     name: opsintel-platform
+  datasource:
+    # platform 业务库（与 engine checkpoint 库分离=数据归属红线）；口令仅本地开发用
+    url: jdbc:postgresql://127.0.0.1:5432/opsintel_platform
+    username: postgres
+    password: opsintel
+  servlet:
+    multipart:
+      max-file-size: 5MB      # 制度文档上传上限：md/txt 语料远小于此，防误传大文件打爆内存
+      max-request-size: 6MB
 engine:
   base-url: http://127.0.0.1:2024   # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器
 management:

@@ -59,3 +59,15 @@
 - 绕法：`scripts/run-postgres.ps1` = pg_ctl start -w 后 `Wait-Process -Name postgres` 阻塞常驻；
   以**后台 job** 跑它，job 活着 = 数据库活着。engine/platform 同理都是常驻后台 job。
 - 重启机器后顺序：run-postgres → run-engine → run-platform（Redis 是 Windows 服务自启）。
+
+## 8. langgraph dev 自动重载死循环 + 孤儿进程占端口（阶段 2 首跑 500 的环境根因）
+- 现象：engine 日志每 10s 一条 "N changes detected"→Reloading；HTTP 请求打在重载间隙的旧字节码上
+  （traceback 行号指向**注释行**= bytecode 与源码不同步的铁证）。
+- 根因：inmem runtime 每 10s 刷盘 `engine/.langgraph_api/*.pckl`（`_persistence.py:17`），
+  watchfiles 把数据文件误判为代码变更 → 无限重载。
+- 绕法：`scripts/run-engine.ps1` 加 `--no-reload`（cli.py:442 有此开关）；改代码手动重启脚本。
+- 连带坑 1：job_kill 只杀父进程时 uvicorn 子进程成孤儿，socket 处于 **Bound** 状态占着 2024
+  （`Get-NetTCPConnection -State Listen` 查不到！要去掉 State 过滤查全部状态）→ 新进程 bind 10048。
+  排查：`Get-NetTCPConnection -LocalPort 2024` 全状态 + `Get-Process python*` 对 StartTime/Path 杀孤儿。
+- 连带坑 2：异常退出遗留 `.langgraph_checkpoint.N.pckl.tmp`，下次 shutdown `shutil.move` 必炸
+  `FileExistsError [WinError 183]`；重启前清 `engine/.langgraph_api/*.tmp`。

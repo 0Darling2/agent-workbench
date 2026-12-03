@@ -7,6 +7,22 @@
 
 from langchain_core.tools import tool
 
+from app.rag.retrieve import search as rag_search
+
+
+@tool
+def search_docs(query: str, user_id: str = "u_ops_alice",
+                thread_id: str = "t_chat_demo") -> str:
+    """检索企业制度/政策/口径文档，返回带 doc_id 溯源的原文片段。query 为自然语言问题。
+    user_id/thread_id 为隔离三元组的前两腿：阶段 2 暂由调用方声明（评测/演示用），
+    阶段 3 起改由 platform 认证上下文注入，模型不得自填身份（越权防线）。"""
+    result = rag_search(user_id, thread_id, query, top_k=3)
+    if not result["hits"]:
+        return "检索结果为空：当前身份/会话下无授权文档，或问题与语料无关。不得编造条文。"
+    lines = [f"[{h['document_id']}] {h['text']}" for h in result["hits"]]
+    tail = "" if result["reranked"] else "（重排服务降级，本次按 RRF 序返回）"
+    return "\n---\n".join(lines) + tail
+
 
 @tool
 def lookup_inventory(sku: str) -> str:

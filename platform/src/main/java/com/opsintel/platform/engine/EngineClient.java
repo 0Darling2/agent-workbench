@@ -74,4 +74,22 @@ public class EngineClient {
                 .retrieve()
                 .bodyToMono(JsonNode.class);
     }
+
+    /**
+     * 文档入库（阶段 2 / G2）：把 platform 收到的上传转给 engine 内部 RAG 入库链。
+     * 契约②：带 X-Contract-Version=1；engine 侧版本不符会 400，宁可显式失败不静默错配。
+     * 隔离三元组由 platform 声明（阶段 3 起改认证上下文注入），engine 只负责执行。
+     */
+    public Mono<JsonNode> ingestDocument(String userId, String threadId, String documentId,
+                                         String filename, String content) {
+        return webClient.post()
+                .uri("/internal/rag/ingest")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Contract-Version", "1")
+                .bodyValue(Map.of(
+                        "user_id", userId, "thread_id", threadId,
+                        "document_id", documentId, "filename", filename, "content", content))
+                .retrieve()
+                .bodyToMono(JsonNode.class);
+    }
 }

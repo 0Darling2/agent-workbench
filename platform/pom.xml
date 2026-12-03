@@ -43,6 +43,18 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- 阶段 2：evalstore 落 platform 库（数据归属红线：评测/计费/注册归 Java 侧）。
+         为什么 jdbc 而不是 jpa：评测表是 append-only 报表型，JdbcTemplate 直写 SQL 最透明，
+         业务实体阶段 3 再议 jpa（避免过早引 ORM 魔法）。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-jdbc</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>

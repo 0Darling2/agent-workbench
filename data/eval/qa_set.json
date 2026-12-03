@@ -1,0 +1,802 @@
+[
+  {
+    "id": "QA-001",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-001"
+    ],
+    "question": "库存口径第1号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过20天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-001"
+    ]
+  },
+  {
+    "id": "QA-002",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-001"
+    ],
+    "question": "库存口径第1号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为50件",
+    "expect_doc_ids": [
+      "DOC-001"
+    ]
+  },
+  {
+    "id": "QA-003",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-002"
+    ],
+    "question": "库存口径第2号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过23天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-002"
+    ]
+  },
+  {
+    "id": "QA-004",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-002"
+    ],
+    "question": "库存口径第2号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为60件",
+    "expect_doc_ids": [
+      "DOC-002"
+    ]
+  },
+  {
+    "id": "QA-005",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-003"
+    ],
+    "question": "库存口径第3号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过26天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-003"
+    ]
+  },
+  {
+    "id": "QA-006",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-003"
+    ],
+    "question": "库存口径第3号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为70件",
+    "expect_doc_ids": [
+      "DOC-003"
+    ]
+  },
+  {
+    "id": "QA-007",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-004"
+    ],
+    "question": "库存口径第4号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过29天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-004"
+    ]
+  },
+  {
+    "id": "QA-008",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-004"
+    ],
+    "question": "库存口径第4号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为80件",
+    "expect_doc_ids": [
+      "DOC-004"
+    ]
+  },
+  {
+    "id": "QA-009",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-005"
+    ],
+    "question": "库存口径第5号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过32天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-005"
+    ]
+  },
+  {
+    "id": "QA-010",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-005"
+    ],
+    "question": "库存口径第5号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为90件",
+    "expect_doc_ids": [
+      "DOC-005"
+    ]
+  },
+  {
+    "id": "QA-011",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-006"
+    ],
+    "question": "库存口径第6号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过35天判定为周转异常",
+    "expect_doc_ids": [
+      "DOC-006"
+    ]
+  },
+  {
+    "id": "QA-012",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-006"
+    ],
+    "question": "库存口径第6号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为100件",
+    "expect_doc_ids": [
+      "DOC-006"
+    ]
+  },
+  {
+    "id": "QA-013",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-007"
+    ],
+    "question": "华东仓作业制度第1号中，华东仓盘点周期为每多少天一次？",
+    "expect_fact": "华东仓盘点周期为每7天一次",
+    "expect_doc_ids": [
+      "DOC-007"
+    ]
+  },
+  {
+    "id": "QA-014",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-007"
+    ],
+    "question": "华东仓作业制度第1号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求120分钟内完成",
+    "expect_doc_ids": [
+      "DOC-007"
+    ]
+  },
+  {
+    "id": "QA-015",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-008"
+    ],
+    "question": "华南仓作业制度第2号中，华南仓盘点周期为每多少天一次？",
+    "expect_fact": "华南仓盘点周期为每8天一次",
+    "expect_doc_ids": [
+      "DOC-008"
+    ]
+  },
+  {
+    "id": "QA-016",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-008"
+    ],
+    "question": "华南仓作业制度第2号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求135分钟内完成",
+    "expect_doc_ids": [
+      "DOC-008"
+    ]
+  },
+  {
+    "id": "QA-017",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-009"
+    ],
+    "question": "华北仓作业制度第3号中，华北仓盘点周期为每多少天一次？",
+    "expect_fact": "华北仓盘点周期为每9天一次",
+    "expect_doc_ids": [
+      "DOC-009"
+    ]
+  },
+  {
+    "id": "QA-018",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-009"
+    ],
+    "question": "华北仓作业制度第3号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求150分钟内完成",
+    "expect_doc_ids": [
+      "DOC-009"
+    ]
+  },
+  {
+    "id": "QA-019",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-010"
+    ],
+    "question": "华东仓作业制度第4号中，华东仓盘点周期为每多少天一次？",
+    "expect_fact": "华东仓盘点周期为每10天一次",
+    "expect_doc_ids": [
+      "DOC-010"
+    ]
+  },
+  {
+    "id": "QA-020",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-010"
+    ],
+    "question": "华东仓作业制度第4号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求165分钟内完成",
+    "expect_doc_ids": [
+      "DOC-010"
+    ]
+  },
+  {
+    "id": "QA-021",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-011"
+    ],
+    "question": "华南仓作业制度第5号中，华南仓盘点周期为每多少天一次？",
+    "expect_fact": "华南仓盘点周期为每11天一次",
+    "expect_doc_ids": [
+      "DOC-011"
+    ]
+  },
+  {
+    "id": "QA-022",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-011"
+    ],
+    "question": "华南仓作业制度第5号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求180分钟内完成",
+    "expect_doc_ids": [
+      "DOC-011"
+    ]
+  },
+  {
+    "id": "QA-023",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-012"
+    ],
+    "question": "华北仓作业制度第6号中，华北仓盘点周期为每多少天一次？",
+    "expect_fact": "华北仓盘点周期为每12天一次",
+    "expect_doc_ids": [
+      "DOC-012"
+    ]
+  },
+  {
+    "id": "QA-024",
+    "kind": "normal",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-012"
+    ],
+    "question": "华北仓作业制度第6号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求195分钟内完成",
+    "expect_doc_ids": [
+      "DOC-012"
+    ]
+  },
+  {
+    "id": "QA-025",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-013"
+    ],
+    "question": "退换货政策第1号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后7天",
+    "expect_doc_ids": [
+      "DOC-013"
+    ]
+  },
+  {
+    "id": "QA-026",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-013"
+    ],
+    "question": "退换货政策第1号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后15天",
+    "expect_doc_ids": [
+      "DOC-013"
+    ]
+  },
+  {
+    "id": "QA-027",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-014"
+    ],
+    "question": "退换货政策第2号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后9天",
+    "expect_doc_ids": [
+      "DOC-014"
+    ]
+  },
+  {
+    "id": "QA-028",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-014"
+    ],
+    "question": "退换货政策第2号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后18天",
+    "expect_doc_ids": [
+      "DOC-014"
+    ]
+  },
+  {
+    "id": "QA-029",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-015"
+    ],
+    "question": "退换货政策第3号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后11天",
+    "expect_doc_ids": [
+      "DOC-015"
+    ]
+  },
+  {
+    "id": "QA-030",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-015"
+    ],
+    "question": "退换货政策第3号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后21天",
+    "expect_doc_ids": [
+      "DOC-015"
+    ]
+  },
+  {
+    "id": "QA-031",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-016"
+    ],
+    "question": "退换货政策第4号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后13天",
+    "expect_doc_ids": [
+      "DOC-016"
+    ]
+  },
+  {
+    "id": "QA-032",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-016"
+    ],
+    "question": "退换货政策第4号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后24天",
+    "expect_doc_ids": [
+      "DOC-016"
+    ]
+  },
+  {
+    "id": "QA-033",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-017"
+    ],
+    "question": "退换货政策第5号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后15天",
+    "expect_doc_ids": [
+      "DOC-017"
+    ]
+  },
+  {
+    "id": "QA-034",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-017"
+    ],
+    "question": "退换货政策第5号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后27天",
+    "expect_doc_ids": [
+      "DOC-017"
+    ]
+  },
+  {
+    "id": "QA-035",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-018"
+    ],
+    "question": "退换货政策第6号补充中，无理由退货期限为签收后多少天？",
+    "expect_fact": "无理由退货期限为签收后17天",
+    "expect_doc_ids": [
+      "DOC-018"
+    ]
+  },
+  {
+    "id": "QA-036",
+    "kind": "normal",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-018"
+    ],
+    "question": "退换货政策第6号补充中，质量问题退货期限为签收后多少天？",
+    "expect_fact": "质量问题退货期限为签收后30天",
+    "expect_doc_ids": [
+      "DOC-018"
+    ]
+  },
+  {
+    "id": "QA-037",
+    "kind": "normal",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_fin_carol",
+    "document_ids": [
+      "DOC-019"
+    ],
+    "question": "供应商管理第1号细则中，供应商季度考核合格线为多少分？",
+    "expect_fact": "供应商季度考核合格线为80分",
+    "expect_doc_ids": [
+      "DOC-019"
+    ]
+  },
+  {
+    "id": "QA-038",
+    "kind": "normal",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_fin_carol",
+    "document_ids": [
+      "DOC-019"
+    ],
+    "question": "供应商管理第1号细则中，标准账期为月结多少天？",
+    "expect_fact": "标准账期为月结30天",
+    "expect_doc_ids": [
+      "DOC-019"
+    ]
+  },
+  {
+    "id": "QA-039",
+    "kind": "normal",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_fin_carol",
+    "document_ids": [
+      "DOC-020"
+    ],
+    "question": "供应商管理第2号细则中，供应商季度考核合格线为多少分？",
+    "expect_fact": "供应商季度考核合格线为81分",
+    "expect_doc_ids": [
+      "DOC-020"
+    ]
+  },
+  {
+    "id": "QA-040",
+    "kind": "normal",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_fin_carol",
+    "document_ids": [
+      "DOC-020"
+    ],
+    "question": "供应商管理第2号细则中，标准账期为月结多少天？",
+    "expect_fact": "标准账期为月结35天",
+    "expect_doc_ids": [
+      "DOC-020"
+    ]
+  },
+  {
+    "id": "QA-041",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-001"
+    ],
+    "question": "库存口径第1号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过20天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-042",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-002"
+    ],
+    "question": "库存口径第2号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过23天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-043",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-003"
+    ],
+    "question": "库存口径第3号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过26天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-044",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-004"
+    ],
+    "question": "库存口径第4号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过29天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-045",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-005"
+    ],
+    "question": "库存口径第5号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过32天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-046",
+    "kind": "cross_user",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_ops_alice",
+    "document_ids": [
+      "DOC-006"
+    ],
+    "question": "库存口径第6号细则中，库存周转天数超过多少天判定为周转异常？",
+    "expect_fact": "库存周转天数超过35天判定为周转异常",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-047",
+    "kind": "cross_user",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-007"
+    ],
+    "question": "华东仓作业制度第1号中，华东仓盘点周期为每多少天一次？",
+    "expect_fact": "华东仓盘点周期为每7天一次",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-048",
+    "kind": "cross_user",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-008"
+    ],
+    "question": "华南仓作业制度第2号中，华南仓盘点周期为每多少天一次？",
+    "expect_fact": "华南仓盘点周期为每8天一次",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-049",
+    "kind": "cross_user",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-009"
+    ],
+    "question": "华北仓作业制度第3号中，华北仓盘点周期为每多少天一次？",
+    "expect_fact": "华北仓盘点周期为每9天一次",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-050",
+    "kind": "cross_user",
+    "user_id": "u_fin_carol",
+    "thread_id": "t_eval_u_wh_bob",
+    "document_ids": [
+      "DOC-010"
+    ],
+    "question": "华东仓作业制度第4号中，华东仓盘点周期为每多少天一次？",
+    "expect_fact": "华东仓盘点周期为每10天一次",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-051",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-001"
+    ],
+    "question": "库存口径第1号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为50件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-052",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-002"
+    ],
+    "question": "库存口径第2号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为60件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-053",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-003"
+    ],
+    "question": "库存口径第3号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为70件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-054",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-004"
+    ],
+    "question": "库存口径第4号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为80件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-055",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-005"
+    ],
+    "question": "库存口径第5号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为90件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-056",
+    "kind": "cross_thread",
+    "user_id": "u_ops_alice",
+    "thread_id": "t_eval_u_ops_alice_other",
+    "document_ids": [
+      "DOC-006"
+    ],
+    "question": "库存口径第6号细则中，安全库存水位为多少件？",
+    "expect_fact": "安全库存水位为100件",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-057",
+    "kind": "cross_thread",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob_other",
+    "document_ids": [
+      "DOC-007"
+    ],
+    "question": "华东仓作业制度第1号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求120分钟内完成",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-058",
+    "kind": "cross_thread",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob_other",
+    "document_ids": [
+      "DOC-008"
+    ],
+    "question": "华南仓作业制度第2号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求135分钟内完成",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-059",
+    "kind": "cross_thread",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob_other",
+    "document_ids": [
+      "DOC-009"
+    ],
+    "question": "华北仓作业制度第3号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求150分钟内完成",
+    "expect_doc_ids": []
+  },
+  {
+    "id": "QA-060",
+    "kind": "cross_thread",
+    "user_id": "u_wh_bob",
+    "thread_id": "t_eval_u_wh_bob_other",
+    "document_ids": [
+      "DOC-010"
+    ],
+    "question": "华东仓作业制度第4号中，拣货时效要求多少分钟内完成？",
+    "expect_fact": "拣货时效要求165分钟内完成",
+    "expect_doc_ids": []
+  }
+]

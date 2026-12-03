@@ -4,5 +4,8 @@
   "graphs": {
     "opsintel": "./app/agent.py:agent"
   },
+  "http": {
+    "app": "./app/main.py:app"
+  },
   "env": ".env"
 }

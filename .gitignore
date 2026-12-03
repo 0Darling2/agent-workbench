@@ -14,6 +14,9 @@ pgdata/
 # dev 服务器 checkpoint pickle 快照（含对话内容，属本地数据）与验收临时变量
 engine/.langgraph_api/
 var/
+# RAG 双索引本地产物（可由 scripts/ingest_corpus.py 复算，不进仓库）
+engine/.chroma/
+engine/.bm25/
 .idea/
 .vscode/
 *.iml
