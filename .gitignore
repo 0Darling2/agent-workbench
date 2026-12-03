@@ -11,6 +11,9 @@ __pycache__/
 .ruff_cache/
 # 本地数据与 IDE
 pgdata/
+# dev 服务器 checkpoint pickle 快照（含对话内容，属本地数据）与验收临时变量
+engine/.langgraph_api/
+var/
 .idea/
 .vscode/
 *.iml

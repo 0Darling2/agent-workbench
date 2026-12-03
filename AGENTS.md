@@ -45,6 +45,14 @@
   MODEL_NAME=qwen-plus；一把 key 调 100+ 模型，用户裁决 m00362）；备选 DeepSeek（.env 内有注释切换法）；
   agent 主模型必须支持 function calling；跨模型 fallback 优先同平台内换模型。
 - 密钥：只填 `engine/.env`（已 gitignore），不进聊天、不进 commit。
+- 终端实为 **Windows PowerShell 5.1**（非 pwsh7）：.ps1 必须 UTF-8 带 BOM；Invoke-WebRequest 加
+  `-UseBasicParsing`；中文 body 显式 UTF8 字节；`-Dkey=value` 加引号。详见 docs/wiki/01-windows-env-pitfalls.md。
+- 启动一律走脚本（绕中文路径/GBK/非管理员坑，wiki/01），且都以**常驻后台 job** 跑（job 结束会整树回收子进程）：
+  `scripts/run-postgres.ps1`（:5432 非服务）、`scripts/run-engine.ps1`（:2024）、`scripts/run-platform.ps1`（:8080）。
+- checkpoint 形态（用户裁决 m00876）：公开 dev 服务器只落 `engine/.langgraph_api/*.pckl`（重启可恢复）；
+  PG 落库属部署形态（阶段 7 装 Docker 再验）。G1 断言 3 = 重启恢复：
+  `scripts/g1-check.ps1` → 重启 engine → `scripts/g1-recovery.ps1`。graph 禁自绑 checkpointer（langgraph-api 拒绝）。
+- GitHub：gh CLI 已装；每更新 commit+push；仓库先私有、阶段 7 包装后转公开（用户裁决 m00445）。
 
 ## 5. 推进与沉淀
 

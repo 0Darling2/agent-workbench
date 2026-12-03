@@ -4,8 +4,9 @@
 为什么用 langchain.agents.create_agent：langchain 1.x 的标准 agent 工厂，
   自带"模型↔工具"循环与消息状态；教材仓库 用 deepagents 在其上加规划/文件系统/子代理，
   我们阶段 5 再演进到那一步，G1 保持最小可解释。
-checkpoint 不在这里配：langgraph dev 读 .env 的 DATABASE_URI 统一注入 PostgresSaver，
-  graph 自己绑 checkpointer 反而会和服务器管理冲突（教材同款约定）。
+checkpoint 不在这里配：langgraph-api 明确拒绝 graph 自带 checkpointer（ValueError），
+  官方路径是 POSTGRES_URI 环境变量——服务器内置持久化据此连 PG 自动建表（G1 断言 3 依赖）。
+  注意不是 DATABASE_URI：dev 会把它覆写成 ":memory:" 给 inmem runtime 自用。
 """
 
 import os

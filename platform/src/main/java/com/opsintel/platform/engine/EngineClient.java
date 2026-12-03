@@ -62,4 +62,16 @@ public class EngineClient {
                 .retrieve()
                 .bodyToFlux(new ParameterizedTypeReference<ServerSentEvent<String>>() {});
     }
+
+    /**
+     * 拉会话历史：engine 的 checkpoint 快照列表（G1 断言 3 重启恢复验收的数据源）。
+     * 返回原始 JsonNode 不建 DTO：历史结构随 langgraph 版本演进，G1 只断言内容存在，
+     * 阶段 3 前端需要稳定结构时再立契约 DTO + 契约测试。
+     */
+    public Mono<JsonNode> getHistory(String threadId) {
+        return webClient.get()
+                .uri("/threads/{id}/history", threadId)
+                .retrieve()
+                .bodyToMono(JsonNode.class);
+    }
 }

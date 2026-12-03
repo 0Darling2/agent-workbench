@@ -2,11 +2,14 @@ package com.opsintel.platform.web;
 
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.opsintel.platform.engine.EngineClient;
 
 import reactor.core.publisher.Flux;
@@ -37,6 +40,19 @@ public class ChatController {
         Mono<String> threadId = request.threadId() != null
                 ? Mono.just(request.threadId())
                 : engine.createThread();
-        return threadId.flatMapMany(id -> engine.streamChat(id, request.message()));
+        // 流首事件 event:thread 把会话 id 告诉客户端：前端续聊、G1 重启恢复验收都靠它拿 id
+        return threadId.flatMapMany(id -> Flux.concat(
+                Flux.just(ServerSentEvent.<String>builder().event("thread").data(id).build()),
+                engine.streamChat(id, request.message())));
+    }
+
+    /**
+     * 会话历史（阶段 1 / G1 断言 3 重启恢复验收用，阶段 3 起前端会话列表也复用）。
+     * 透传 engine 的 /threads/{id}/history：checkpoint 快照列表，含每步 messages。
+     * 为什么经 platform 而不让前端直连 engine：架构红线"engine 不对外"。
+     */
+    @GetMapping("/threads/{threadId}/history")
+    public Mono<JsonNode> history(@PathVariable String threadId) {
+        return engine.getHistory(threadId);
     }
 }
