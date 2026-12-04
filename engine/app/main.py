@@ -1,9 +1,45 @@
-# engine 自定义 FastAPI 应用（阶段 2 / G2）。职责：给 langgraph dev 挂内部 REST 面（RAG 路由）。
+# engine 自定义 FastAPI 应用（阶段 2 起，阶段 3 / G3 加 registry 路由）。
+# 职责：给 langgraph dev 挂内部 REST 面（RAG 路由 + 工具注册中心刷新/查询）。
 #教材仓库参照：langgraph.json 的 http.app=./app/main.py:app 同款机制——
 # langgraph 服务器把自己的 graph API 挂到这个 app 上，内部路由与 graph API 同端口共存。
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app.mcp.registry import enabled_mcp_tools, refresh_enabled
 from app.rag.api import router as rag_router
 
-app = FastAPI(title="OpsIntel engine internal API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 启动时拉一次 platform 的 MCP 暴露面，让工具过滤缓存与权威对齐。
+    # 容错：platform 尚未起来时 refresh 内部已捕获异常、保留默认全启用，不阻断 engine 启动。
+    await refresh_enabled()
+    yield
+
+
+app = FastAPI(title="OpsIntel engine internal API", lifespan=lifespan)
 app.include_router(rag_router)
+
+
+@app.post("/internal/registry/reload")
+async def registry_reload():
+    """platform 启停工具后推送此端点（RegistryService.pushEngineReload），engine 重拉暴露面。
+
+    为什么是 POST 而非 GET：这是一次"刷新动作"（有副作用：改缓存），语义上用 POST。
+    返回刷新后的启用集合，便于脚本/演示核对"停用即消失"。
+    """
+    enabled = await refresh_enabled()
+    return {"enabled_mcp_tools": sorted(enabled)}
+
+
+@app.get("/internal/tools")
+async def internal_tools():
+    """当前 engine 工具面快照：本地工具 + 已启用 MCP 工具。G3 断言3 的 engine 侧观测点。
+
+    与 agent 中间件实际过滤用的 enabled_mcp_tools() 同源，保证"看到的"="模型能调的"。
+    """
+    return {
+        "local_tools": ["lookup_inventory", "search_docs"],
+        "enabled_mcp_tools": sorted(enabled_mcp_tools()),
+    }

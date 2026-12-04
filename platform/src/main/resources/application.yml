@@ -4,6 +4,16 @@ server:
 spring:
   application:
     name: opsintel-platform
+  # 阶段3：把 platform 自己变成 MCP Server（与 REST 同 :8080 同 JVM）。
+  ai:
+    mcp:
+      server:
+        name: opsintel-platform       # MCP 握手时上报的服务器名
+        version: 1.0.0
+        protocol: STREAMABLE          # 架构红线契约①：streamable HTTP（不是旧 SSE）；SDK 0.18.3 支持
+        streamable-http:
+          mcp-endpoint: /mcp          # engine 的 MultiServerMCPClient 连这个端点
+        tool-change-notification: true  # 启停工具时通知已连接客户端 list_changed
   datasource:
     # platform 业务库（与 engine checkpoint 库分离=数据归属红线）；口令仅本地开发用
     url: jdbc:postgresql://127.0.0.1:5432/opsintel_platform
@@ -15,6 +25,13 @@ spring:
       max-request-size: 6MB
 engine:
   base-url: http://127.0.0.1:2024   # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器
+# 阶段3：审批通行证 HMAC 密钥与有效期。
+opsintel:
+  approval:
+    # 仅本地开发用密钥；生产经环境变量 OPSINTEL_APPROVAL_SECRET 注入，绝不进 commit 真值。
+    # 为什么放配置而不是硬编码：换密钥不改代码；engine 永远拿不到它（只能拿签发好的 token）。
+    secret: ${OPSINTEL_APPROVAL_SECRET:dev-only-opsintel-approval-secret-change-me}
+    ttl-seconds: 600                # 通行证有效期 10 分钟：够人工审批+重试，又不至于长期有效被 replay
 management:
   endpoints:
     web:
