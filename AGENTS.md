@@ -61,3 +61,11 @@
 - 卡住超半天：Python 回教材仓库wiki+源码；Java 回官方文档+最小复现；仍卡缩范围保门禁。
 - 评测 ground truth 由 mock 业务库 SQL 自动算；评测必含越权与绕审批用例。
 - 面试资产随做随攒：tradeoff+数字（hit@k/faithfulness/成功率/P95/单任务成本）；AI 单测人工审查记录进 repo。
+
+## 6. 讲解风格（用户偏好，m02619）
+
+- 讲代码用 **ASCII 框图 + 箭头链**（一环套一环），用户靠这种图理解项目；以后讲解默认画这种图。
+- Java 侧按 **Controller → Service → Mapper/DAO** 分层讲；本项目无独立 Mapper，Service 内嵌 JdbcTemplate（兼 DAO），要讲清这点。
+- Python 侧也按"入口 → 工具 → 客户端/能力 → 存储"分层讲，并给出**从哪个文件看起的阅读顺序**。
+- 抽象定义讲不通时换"比喻 + 本项目真数据代入"；每站贴承重代码行 + 行号 + 为什么。
+- 用户自己写的理解/图要校验：对的肯定，错的指出并给真代码佐证（如 MCP 路径不走 X-Contract-Version、评测不用 ragas/不调 engine chat）。
