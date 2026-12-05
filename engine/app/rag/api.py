@@ -4,7 +4,7 @@
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from app.rag.ingest import ingest_document
+from app.rag.ingest import ingest_document, rebuild_index
 from app.rag.retrieve import search
 
 router = APIRouter(prefix="/internal/rag")
@@ -12,12 +12,14 @@ CONTRACT_VERSION = "1"
 
 
 class IngestReq(BaseModel):
-    """入库请求：隔离三元组由调用方（platform/评测脚本）声明，阶段 3 换认证注入。"""
+    """入库请求：隔离三元组由调用方（platform/评测脚本）声明，阶段 3 换认证注入。
+    rebuild：批量重建开关（默认 True 单篇即时重建）；批量灌库传 False 只写 Chroma，批末调 /rebuild 一次。"""
     user_id: str
     thread_id: str
     document_id: str
     filename: str
     content: str
+    rebuild: bool = True
 
 
 class SearchReq(BaseModel):
@@ -40,7 +42,15 @@ def _check_contract(v: str | None) -> None:
 def ingest(req: IngestReq, x_contract_version: str | None = Header(None)) -> dict:
     _check_contract(x_contract_version)
     return ingest_document(req.user_id, req.thread_id, req.document_id,
-                           req.filename, req.content)
+                           req.filename, req.content, req.rebuild)
+
+
+@router.post("/rebuild")
+def rebuild(x_contract_version: str | None = Header(None)) -> dict:
+    """批末统一重建 BM25：批量灌库（逐篇 rebuild=False）结束后调一次，把 N 次全量重建压成 1 次。
+    单篇上传走 /ingest 默认即时重建，不需要调本端点。"""
+    _check_contract(x_contract_version)
+    return rebuild_index()
 
 
 @router.post("/search")

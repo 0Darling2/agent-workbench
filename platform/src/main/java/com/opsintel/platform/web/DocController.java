@@ -27,17 +27,25 @@ public class DocController {
         this.engine = engine;
     }
 
-    /** 上传一份 md/txt 制度文档；documentId 缺省用文件名去后缀（DOC-001.md → DOC-001）。 */
+    /** 上传一份 md/txt 制度文档；documentId 缺省用文件名去后缀（DOC-001.md → DOC-001）。
+     *  rebuild 默认 true（单篇即时重建 BM25）；批量灌库传 false 只写 Chroma，批末调 /api/docs/rebuild 一次。 */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public JsonNode upload(@RequestParam("file") MultipartFile file,
                            @RequestParam("userId") String userId,
                            @RequestParam("threadId") String threadId,
-                           @RequestParam(value = "documentId", required = false) String documentId)
+                           @RequestParam(value = "documentId", required = false) String documentId,
+                           @RequestParam(value = "rebuild", defaultValue = "true") boolean rebuild)
             throws Exception {
         String filename = file.getOriginalFilename() == null ? "doc.md" : file.getOriginalFilename();
         String docId = documentId != null ? documentId
                 : filename.replaceAll("\\.[^.]+$", "");
         String content = new String(file.getBytes(), StandardCharsets.UTF_8);  // 语料约定 UTF-8
-        return engine.ingestDocument(userId, threadId, docId, filename, content).block();
+        return engine.ingestDocument(userId, threadId, docId, filename, content, rebuild).block();
+    }
+
+    /** 批末统一重建 BM25：批量上传（rebuild=false）结束后调一次，避免逐篇全量重建（O(N²)→O(N)）。 */
+    @PostMapping("/rebuild")
+    public JsonNode rebuild() {
+        return engine.rebuildIndex().block();
     }
 }

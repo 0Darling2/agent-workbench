@@ -82,16 +82,30 @@ public class EngineClient {
      * 文档入库（阶段 2 / G2）：把 platform 收到的上传转给 engine 内部 RAG 入库链。
      * 契约②：带 X-Contract-Version=1；engine 侧版本不符会 400，宁可显式失败不静默错配。
      * 隔离三元组由 platform 声明（阶段 3 起改认证上下文注入），engine 只负责执行。
+     * rebuild：批量重建开关——true 单篇即时重建 BM25；false 只写 Chroma，批末调 rebuildIndex() 一次。
      */
     public Mono<JsonNode> ingestDocument(String userId, String threadId, String documentId,
-                                         String filename, String content) {
+                                         String filename, String content, boolean rebuild) {
         return webClient.post()
                 .uri("/internal/rag/ingest")
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Contract-Version", "1")
                 .bodyValue(Map.of(
                         "user_id", userId, "thread_id", threadId,
-                        "document_id", documentId, "filename", filename, "content", content))
+                        "document_id", documentId, "filename", filename, "content", content,
+                        "rebuild", rebuild))
+                .retrieve()
+                .bodyToMono(JsonNode.class);
+    }
+
+    /**
+     * 批末统一重建 BM25（批量上传 rebuild=false 结束后调一次）：把 N 次全量重建压成 1 次（O(N²)→O(N)）。
+     * 为什么需要：BM25 的 IDF 是全局统计，逐篇入库会逐篇全量重建；批量场景攒到批末重建一次即可。
+     */
+    public Mono<JsonNode> rebuildIndex() {
+        return webClient.post()
+                .uri("/internal/rag/rebuild")
+                .header("X-Contract-Version", "1")
                 .retrieve()
                 .bodyToMono(JsonNode.class);
     }

@@ -148,4 +148,31 @@ uv run --project engine python scripts/e4_smoke.py
 ## 7. 边界（留后续）
 - 工单 assign/close 流转工具未建（当前 create/get/list）；inventory 真表写操作未建（取数只读）。
 - 身份三元组认证注入已上线，但 platform 侧仍是"请求体自报 userId"（无 JWT 登录态）→阶段 4/5 接真实认证。
-- 批量重建 BM25 开关、跨平台模型 fallback、核销并发 bug（ApprovalService.java:170）仍待裁决。
+- 跨平台模型 fallback、核销并发 bug（ApprovalService.java:170）仍待裁决。（批量重建 BM25 开关已实现，见 §8）
+
+## 8. 批量重建 BM25 开关（E4 后优化，用户裁决"做"，已实现并验证）
+
+> 不是当前性能瓶颈（30 篇单次热重建 ~14ms），是规模上千以后的 O(N²)→O(N) 优化；用户明确要求做，遂实现。
+
+### 8.1 病灶与杠杆
+- 病灶：`ingest_document` 每篇 upsert Chroma（增量）后**全量重建 BM25**（IDF 是全局统计，加 1 篇全语料 IDF 漂移，无法增量）。
+  灌 N 篇 = N 次全量重建，总工作量 O(N²)。
+- 杠杆：BM25 既然不能增量，唯一省法是**别为 N 篇重建 N 次**——批量灌库逐篇只写 Chroma，批末统一重建 1 次。
+
+### 8.2 实现（按批延迟，非全局延迟）
+```
+ingest.py  ingest_document(..., rebuild=True)   ← 单篇默认即时重建（刚传马上可搜）
+           rebuild_index()                      ← 抽出"回读全库+重建"独立函数，批末调一次
+api.py     IngestReq.rebuild: bool=True；新增 POST /internal/rag/rebuild
+EngineClient.ingestDocument(..., rebuild) + rebuildIndex()
+DocController upload 加 rebuild 参数(默认true) + POST /api/docs/rebuild
+ingest_corpus.py  逐篇 rebuild=false → 循环末 POST /api/docs/rebuild 一次
+```
+- **关键分寸**：延迟只发生在"批量灌库"路径（rebuild=false）；单篇交互上传仍 rebuild=true 即时重建，
+  否则用户刚传 1 篇转头问它、BM25 没重建会搜不到。架构红线不破：批量仍经 platform 唯一出口。
+
+### 8.3 端到端验证（真证据）
+- 重灌 30 篇：每篇返回 `rebuilt: False`（跳过逐篇重建）；批末 `/api/docs/rebuild` 返回 `{chunks: 30}`（重建 1 次）。
+- 重建后检索：alice 查"库存口径第1号细则"→3 hits（DOC-001/002/003）reranked=True；BM25 chunks.json=30。
+- 隔离不受影响：bob 同问→只命中自己的 DOC-007/008/011，查不到 alice 的 DOC-001。
+- 结论：N 次全量重建压成 1 次，检索/隔离/重排全部照常。规模收益（O(N²)→O(N)）在千篇级才显著。
