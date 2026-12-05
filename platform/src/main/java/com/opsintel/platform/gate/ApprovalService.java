@@ -96,9 +96,17 @@ public class ApprovalService {
         long exp = Instant.now().getEpochSecond() + ttlSeconds;
         String payload = decisionId + "|" + row.get("tool_name") + "|" + row.get("args_digest") + "|" + exp;
         String token = base64Url(payload.getBytes(StandardCharsets.UTF_8)) + "." + base64Url(hmac(payload));
-        jdbc.update("UPDATE decision_ledger SET status='approved', decided_by=?, decided_at=now(),"
-                        + " token=?, token_expires_at=to_timestamp(?) WHERE decision_id=?",
+        // 条件 UPDATE（原子 compare-and-set）：只有仍是 pending 才批准成功（同类 check-then-act 竞态）。
+        // 为什么：上面 SELECT 判 pending 后到 UPDATE 之间，另一个并发 approve 可能已批准/拒绝；
+        //   把状态判定压进 WHERE，rows=0 说明已被处理，拒绝重复批准（避免双签发通行证）。
+        int approved = jdbc.update(
+                "UPDATE decision_ledger SET status='approved', decided_by=?, decided_at=now(),"
+                        + " token=?, token_expires_at=to_timestamp(?)"
+                        + " WHERE decision_id=? AND status='pending'",
                 decidedBy, token, exp, decisionId);
+        if (approved != 1) {
+            throw new IllegalStateException("审批单已被处理（并发批准/状态变更），不可重复批准");
+        }
     }
 
     /** 取回通行证（engine 带 decision_id 重试时调）：仅 approved 且未核销且未过期才返回。
@@ -166,8 +174,19 @@ public class ApprovalService {
         if (!argsDigest.equals(f[2]) || !argsDigest.equals(row.get("args_digest"))) {
             throw new SecurityException("通行证参数摘要不匹配（参数被篡改）");
         }
-        // 全关通过 → 核销（一次性）：status=used + used_at=now()
-        jdbc.update("UPDATE decision_ledger SET status='used', used_at=now() WHERE decision_id=?", decisionId);
+        // 全关通过 → 核销（一次性，原子 compare-and-set）：条件 UPDATE 带 status='approved'
+        //   AND used_at IS NULL，并检查影响行数。
+        // 为什么不能只靠上面 SELECT 判定（check-then-act 竞态，用户裁决"修" m03625）：
+        //   两个并发请求会同时读到 approved/未核销，双双 UPDATE 成功 → 一张通行证核销两次（双花）。
+        //   把"状态判定 + 核销"压进一条原子 UPDATE：PG 行锁 + WHERE 在拿锁后重判最新行版本，
+        //   只有抢到的那个 rows=1，另一个 rows=0 即拒。核销与判定不可分割。
+        int consumed = jdbc.update(
+                "UPDATE decision_ledger SET status='used', used_at=now()"
+                        + " WHERE decision_id=? AND status='approved' AND used_at IS NULL",
+                decisionId);
+        if (consumed != 1) {
+            throw new SecurityException("通行证已被核销或状态已变更（防并发双花）");
+        }
     }
 
     private byte[] hmac(String payload) {

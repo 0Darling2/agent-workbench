@@ -89,3 +89,30 @@ g3_flow.py 走 engine 真实工具层（create_ticket.ainvoke），不是直接�
 - 身份三元组目前由调用方声明（评测/演示用）；阶段 3 起 platform 认证上下文注入是下一步（越权防线升级）。
 - 工单状态机 open→assigned→closed 的流转工具（assign/close）尚未暴露，当前只验 create+read；阶段 4 韧性/交付时补。
 - Decision Gate 当前 L2 写操作走人工批准；L1 通知（模型路由切换）与决策台账前端视图属阶段 5/7。
+
+## 8. 核销/批准并发守卫（用户裁决"修" m03625，已修并验证）
+
+> 原 bug：核销与批准都是 check-then-act（先 SELECT 判状态，再无条件 UPDATE），高并发下一次性被破坏。
+
+### 8.1 病灶
+- `verifyAndConsume`：SELECT 判 `status='approved' && used_at==null` 通过后，`UPDATE ... SET status='used' WHERE decision_id=?`（**无状态条件、不查影响行数**）。
+  两个并发请求同时读到 approved/未核销 → 双双 UPDATE 成功 → **一张通行证核销两次（双花）**，建出两张工单。
+- `approve`：SELECT 判 pending 后无条件 UPDATE → 两个并发批准双双签发通行证。
+
+### 8.2 修法：原子 compare-and-set（条件 UPDATE + 查影响行数）
+```java
+// 核销：把"状态判定 + 核销"压进一条原子 UPDATE
+int consumed = jdbc.update("UPDATE decision_ledger SET status='used', used_at=now()"
+        + " WHERE decision_id=? AND status='approved' AND used_at IS NULL", decisionId);
+if (consumed != 1) throw new SecurityException("通行证已被核销或状态已变更（防并发双花）");
+// 批准：同理 WHERE decision_id=? AND status='pending'，approved!=1 即拒
+```
+- 原理：PG UPDATE 取行锁，WHERE 条件在拿锁后对**最新行版本**重判（READ COMMITTED）。
+  并发下只有第一个抢到锁的 rows=1，其余拿锁时状态已变 → rows=0 → 抛异常拒绝。判定与写入不可分割。
+- 为什么不用 SELECT FOR UPDATE：条件 UPDATE 更简，单条原子语句即够，无需显式锁 + 二次写。
+
+### 8.3 验证（真证据）
+- `scripts/concurrency_test.py`：批准 1 张 → 取 1 次 token → **5 个并发 create_ticket 共用同一 token** →
+  恰好 1 个 CREATED（TK-20261205-0002），4 个被拒；ticket 表只多 1 行。无并发双花。
+- G3 复跑仍 **13/13**（正常审批流/伪造/复用/篡改/启停全过），无回归。
+- 注：测试遗留 TK-20261205-0001/0002/0003 为测试工单；decision_ledger append-only 审计保留。
