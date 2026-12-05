@@ -48,12 +48,15 @@ public class EngineClient {
      * 流式对话：返回 SSE 事件流（每个事件是一段模型输出/工具事件）。
      * stream_mode=messages：要 token 级增量而不是整图状态快照，前端才能打字机效果。
      * assistant_id=opsintel：对应 engine/langgraph.json 里注册的 graph 名。
+     * E4 认证注入：config.configurable.user_id 把 platform 决定的身份传进 graph 运行配置，
+     *   engine 工具经 RunnableConfig 读取（模型不得自填身份，越权防线）。
      */
-    public Flux<ServerSentEvent<String>> streamChat(String threadId, String message) {
+    public Flux<ServerSentEvent<String>> streamChat(String threadId, String message, String userId) {
         Map<String, Object> body = Map.of(
                 "assistant_id", "opsintel",
                 "input", Map.of("messages", List.of(Map.of("role", "user", "content", message))),
-                "stream_mode", "messages");
+                "stream_mode", "messages",
+                "config", Map.of("configurable", Map.of("user_id", userId)));
         return webClient.post()
                 .uri("/threads/{id}/runs/stream", threadId)
                 .contentType(MediaType.APPLICATION_JSON)

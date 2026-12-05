@@ -40,6 +40,6 @@ async def internal_tools():
     与 agent 中间件实际过滤用的 enabled_mcp_tools() 同源，保证"看到的"="模型能调的"。
     """
     return {
-        "local_tools": ["lookup_inventory", "search_docs"],
+        "local_tools": ["search_docs"],   # E4：lookup_inventory 桩已退役，本地只剩进程内检索工具
         "enabled_mcp_tools": sorted(enabled_mcp_tools()),
     }

@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 
+import com.opsintel.platform.business.BusinessTools;
 import com.opsintel.platform.business.TicketTools;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
@@ -45,14 +46,21 @@ public class RegistryService {
     private final Map<String, SyncToolSpecification> specs = new HashMap<>();
 
     public RegistryService(JdbcTemplate jdbc, McpSyncServer mcpServer, TicketTools ticketTools,
+                           BusinessTools businessTools,
                            @Value("${engine.base-url}") String engineBaseUrl) {
         this.jdbc = jdbc;
         this.mcpServer = mcpServer;
         this.engineClient = WebClient.builder().baseUrl(engineBaseUrl).build();
-        ToolCallbackProvider provider = MethodToolCallbackProvider.builder().toolObjects(ticketTools).build();
-        for (ToolCallback cb : provider.getToolCallbacks()) {
-            String name = cb.getToolDefinition().name();
-            specs.put(name, org.springframework.ai.mcp.McpToolUtils.toSyncToolSpecification(cb));
+        // 预构建工单域 + 业务分析域全部工具的 spec（启用时 addTool 要用，与启动注册同源）
+        ToolCallbackProvider ticketProvider =
+                MethodToolCallbackProvider.builder().toolObjects(ticketTools).build();
+        ToolCallbackProvider businessProvider =
+                MethodToolCallbackProvider.builder().toolObjects(businessTools).build();
+        for (ToolCallbackProvider provider : List.of(ticketProvider, businessProvider)) {
+            for (ToolCallback cb : provider.getToolCallbacks()) {
+                String name = cb.getToolDefinition().name();
+                specs.put(name, org.springframework.ai.mcp.McpToolUtils.toSyncToolSpecification(cb));
+            }
         }
     }
 

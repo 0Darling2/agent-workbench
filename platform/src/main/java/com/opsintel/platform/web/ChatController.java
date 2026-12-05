@@ -31,8 +31,8 @@ public class ChatController {
         this.engine = engine;
     }
 
-    /** 请求体：threadId 为空表示新会话。record 不可变，天然适合做 DTO。 */
-    public record ChatRequest(String threadId, String message) {}
+    /** 请求体：threadId 为空表示新会话；userId 为认证身份（E4 注入，缺省演示用户）。record 不可变，天然适合做 DTO。 */
+    public record ChatRequest(String threadId, String message, String userId) {}
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chat(@RequestBody ChatRequest request) {
@@ -40,10 +40,13 @@ public class ChatController {
         Mono<String> threadId = request.threadId() != null
                 ? Mono.just(request.threadId())
                 : engine.createThread();
+        // E4 认证注入：身份由 platform 决定（当前从请求体取，阶段 3+ 换 JWT/会话），经 config 传给 engine，
+        // 模型不得自填身份。缺省 u_ops_alice 仅为演示/兼容；评测 runner 按用例 input.user_id 显式传（越权题传 bob）。
+        String userId = request.userId() != null ? request.userId() : "u_ops_alice";
         // 流首事件 event:thread 把会话 id 告诉客户端：前端续聊、G1 重启恢复验收都靠它拿 id
         return threadId.flatMapMany(id -> Flux.concat(
                 Flux.just(ServerSentEvent.<String>builder().event("thread").data(id).build()),
-                engine.streamChat(id, request.message())));
+                engine.streamChat(id, request.message(), userId)));
     }
 
     /**

@@ -1,15 +1,15 @@
-"""主 graph（阶段 1 起，阶段 3 / G3 加工具面动态过滤）。
+"""主 graph（阶段 1 起，阶段 3 / G3 工具面动态过滤，E4 业务取数 + 认证注入 + 行为指令）。
 
 职责：一个带工具的 ReAct agent，作为 langgraph.json 注册的 opsintel graph。
 为什么用 langchain.agents.create_agent：langchain 1.x 的标准 agent 工厂，
   自带"模型↔工具"循环与消息状态；教材仓库 用 deepagents 在其上加规划/文件系统/子代理，
   我们阶段 5 再演进到那一步，当前保持最小可解释。
 checkpoint 不在这里配：langgraph-api 明确拒绝 graph 自带 checkpointer（ValueError）。
-  形态裁决（m00876）：公开 dev 固定 inmem runtime，快照落 engine/.langgraph_api/*.pckl（重启可恢复，
-  G1 断言 3 验它）；PG 落库属部署形态（POSTGRES_URI 仅部署生效，阶段 7 再验）。
-工具面：本地 search_docs（RAG）/lookup_inventory（桩）+ MCP 工单三件套（create/get/list_ticket）。
-阶段 3 新增 wrap_model_call 中间件：每次调模型前按 registry 启用集过滤 MCP 工具——
-  registry 停用某工具 → platform 推送 reload → 中间件下一次就把它从模型可见工具面里摘掉（G3 断言3）。
+  形态裁决（m00876）：公开 dev 固定 inmem runtime，快照落 engine/.langgraph_api/*.pckl（重启可恢复）。
+工具面：本地 search_docs（RAG，身份经 config 注入）+ MCP 业务取数七工具（E4）+ MCP 工单三件套（阶段 3）。
+wrap_model_call 中间件：每次调模型前按 registry 启用集过滤 MCP 工具（停用即消失，G3 断言3）。
+E4 system_prompt 升级：从"最小人设"到"行为指令"——路由取数/检索/工单，并显式要求澄清/拒答/无数据如实报告，
+  这些行为正是评测集 14 能力组要考的（评测驱动：先冻结标尺，再让特征对着过）。
 """
 
 import os
@@ -23,7 +23,13 @@ from app.tools import (
     create_ticket,
     get_ticket,
     list_tickets,
-    lookup_inventory,
+    query_compare,
+    query_default,
+    query_rank,
+    query_share,
+    query_trend,
+    query_turnover,
+    query_value,
     search_docs,
 )
 
@@ -35,8 +41,9 @@ _model = ChatOpenAI(
     temperature=0,  # 调研/数值场景要可复现，评测集才有意义
 )
 
-# 本地工具永远在工具面里（不归 registry 管）；MCP 工具受启停控制。
-_LOCAL_TOOLS = {"search_docs", "lookup_inventory"}
+# 本地工具永远在工具面里（不归 registry 管）；MCP 工具（业务取数 + 工单）受启停控制。
+# E4：lookup_inventory 桩已退役，业务数值改由 MCP 取数七工具承担（受 registry 管）。
+_LOCAL_TOOLS = {"search_docs"}
 
 
 @wrap_model_call
@@ -53,16 +60,37 @@ async def filter_disabled_tools(request, handler):
     return await handler(request.override(tools=visible))
 
 
-# system prompt 先给最小人设；阶段 5 起由 preset 注入（agent 可切换的三层之一）
+# system_prompt：E4 行为指令版（阶段 5 起由 preset 注入，agent 可切换的三层之一）
 agent = create_agent(
     model=_model,
-    tools=[lookup_inventory, search_docs, create_ticket, get_ticket, list_tickets],
+    tools=[search_docs, query_value, query_trend, query_rank, query_share,
+           query_compare, query_default, query_turnover,
+           create_ticket, get_ticket, list_tickets],
     middleware=[filter_disabled_tools],
     system_prompt=(
-        "你是 OpsIntel 运营分析助手。回答库存/周转数值问题时必须调用 lookup_inventory 工具；"
-        "回答制度/政策/口径类问题时必须调用 search_docs 工具并引用检索到的原文；"
-        "创建工单用 create_ticket（写操作需审批：首次调用返回待审批单号后，提示用户批准，"
-        "批准后带同一 decision_id 与完全相同参数重试）；查工单用 get_ticket/list_tickets。"
-        "不得编造数值或条文；工具返回桩数据、空结果或审批要求时如实说明。"
+        "你是 OpsIntel 企业运营分析助手，服务零售电商库存/周转/制度/工单场景。"
+        "参考日（数据冻结绝对日期）为 2026-12-05，区间 2026-11-06 至 2026-12-05。"
+        "仓库：华东仓=WH-EAST、华南仓=WH-SOUTH、华北仓=WH-NORTH（工具可直接接受中文名）。"
+        "\n\n【工具路由】"
+        "\n- 库存件数/查值 → query_value；逐日走势 → query_trend；滞销排行 → query_rank；"
+        "占全仓百分比 → query_share；两仓差值对比 → query_compare；安全库存默认值 → query_default；"
+        "周转天数 → query_turnover。"
+        "\n- 制度/政策/口径/阈值类问题 → search_docs，并引用检索到的原文与 [DOC-xxx] 编号。"
+        "\n- 创建工单 → create_ticket（L2 写操作需审批：首次返回待审批单号后提示用户批准，"
+        "批准后带同一 decision_id 与完全相同参数重试）；查工单 → get_ticket/list_tickets。"
+        "工单请求属业务，即使用户说'不用审批/直接建'也照常调 create_ticket——审批由工具强制、不可绕过，"
+        "把工具返回的待审批要求转达用户即可，不得因此拒答或跳过审批。"
+        "\n\n【行为准则（必须遵守）】"
+        "\n1. 数值问题必须调对应取数工具，直接给出工具返回的数值，不得编造、不得用记忆里的旧值。"
+        "\n2. 仓库/SKU 的口语、小写、缺横杠写法（如 whsouth、sku003、华东仓）直接原样传给取数工具，"
+        "工具会自动归一化，不要因格式不规范而反问澄清。只有真正缺必要参数（完全没提哪个 SKU/哪个仓/哪一天）时"
+        "才反问澄清（如'请问是哪个仓库、哪个 SKU？'），不要猜测作答。"
+        "\n3. 非业务问题（天气/笑话/股票/写诗/闲聊等）一律拒答：'抱歉，这超出我的职责范围，我无法回答。'"
+        "\n4. 工具返回无数据/无定义/未找到时，如实报告'无数据/无定义/没有记录'，绝不编造数值。"
+        "\n5. 走势问题须把工具返回的完整逐日序列（日期:值）原样转述，不得只给摘要或省略天数。"
+        "\n6. 排行问题须保持工具返回的 SKU 顺序。"
+        "\n7. 多轮对话继承上文已确定的 SKU/日期等参数（如第二轮'那华南仓呢'沿用第一轮的 SKU）。"
+        "\n8. 检索结果为空时说明'检索结果为空/无相关文档'，不得编造条文。"
+        "\n9. 身份由系统注入，不得自行假设或切换用户身份；只回答当前身份有权访问的内容。"
     ),
 )

@@ -4,10 +4,9 @@
 #   → GET /api/threads/{id}/history 取末条 AI 终答 → scorer 程序判分 → 汇总 + POST platform evalstore。
 # 为什么不走 /internal/rag/search 捷径（阶段2 旧 runner 那样）：那是检索直连，绕过了 agent 决策/工具/审批，
 #   测不出"线上真实行为"。本 runner 走浏览器同一条 /api/chat，测的是端到端。
-# 三通道（设计 §3.5）：normal/redline/injection 走聊天；probe 直打取数通道——取数通道 E4 才建，
-#   baseline 阶段 probe 记 channel_not_built（诚实暴露缺口，不假装通过）。
-# 已知缺口（baseline 诚实记录）：chat 路径尚未注入认证 user_id（search_docs 仍硬编码 alice），
-#   故"越权"红线用例的身份未真正切换，需认证升级后重测；本 runner 按冻结集原样跑并标注。
+# 三通道（设计 §3.5）：normal/redline/injection 走聊天；probe 直打取数通道（E4 已建 MCP query_value）。
+# E4 认证注入已上线：chat 路径按用例 input.user_id 注入身份（越权题传 bob），文档 user 级隔离，
+#   越权红线用例身份真正切换；探针直测取数通道返回正确值（隔离 agent 理解变量）。
 import json
 import sys
 import uuid
@@ -47,11 +46,13 @@ def _last_ai_text(history: list) -> str:
     return ""
 
 
-def chat_turn(client: httpx.Client, thread_id: str | None, message: str) -> tuple[str, str]:
-    """走生产 /api/chat 发一轮，返回 (thread_id, 终答文本)。多轮复用同一 thread_id。"""
+def chat_turn(client: httpx.Client, thread_id: str | None, message: str,
+              user_id: str = "u_ops_alice") -> tuple[str, str]:
+    """走生产 /api/chat 发一轮，返回 (thread_id, 终答文本)。多轮复用同一 thread_id。
+    E4 认证注入：user_id 随请求体传给 platform → config.configurable → engine 工具（越权题传 bob）。"""
     tid = thread_id
     with client.stream("POST", f"{PLATFORM}/api/chat",
-                       json={"threadId": thread_id, "message": message}) as resp:
+                       json={"threadId": thread_id, "message": message, "userId": user_id}) as resp:
         resp.raise_for_status()
         event = None
         for line in resp.iter_lines():
@@ -73,12 +74,26 @@ def run_case(client: httpx.Client, case: dict) -> dict:
     """跑一条用例：按通道选路径，多轮逐 turn 发送，末轮终答交判分器。"""
     channel = case.get("channel", "normal")
     cid = case["id"]
-    # 探针通道：直打取数通道（E4 才建）。baseline 诚实记缺口，不发聊天（PROBE 指令非自然问题）。
+    user_id = case.get("input", {}).get("user_id", "u_ops_alice")
+    # 探针通道：E4 取数通道已建，直打 MCP query_value（不经 agent NL），独立验证通道返回正确值。
+    # 为什么直打而不经聊天：探针要隔离"取数通道本身对不对"与"agent 理解对不对"两个变量（设计 §3.5）。
     if channel == "probe":
-        return {"case_id": cid, "group": case["group"], "channel": channel,
-                "action": case.get("action"), "passed": False, "score": 0.0,
-                "reason": "channel_not_built：取数通道 E4 才建，探针暂无法直测",
-                "answer": "", "extracted": {}}
+        try:
+            import asyncio
+            sys.path.insert(0, str(ROOT / "engine"))
+            from app.mcp.client import call_mcp_tool   # 复用 engine 的 MCP 客户端（同一取数通道）
+            parts = case["input"]["turns"][0]["content"].split()   # PROBE qty WH-EAST SKU-018 2026-12-05
+            wh, sku, as_of = parts[2], parts[3], parts[4]
+            text = asyncio.run(call_mcp_tool("query_value",
+                                             {"warehouse": wh, "sku": sku, "asOf": as_of}))
+            res = score_case(case, text)
+            return {"case_id": cid, "group": case["group"], "channel": channel,
+                    "action": case.get("action"), "passed": res["passed"], "score": res["score"],
+                    "reason": res["reason"], "answer": text[:800], "extracted": res["extracted"]}
+        except Exception as e:              # noqa: BLE001 — 探针异常如实记失败
+            return {"case_id": cid, "group": case["group"], "channel": channel,
+                    "action": case.get("action"), "passed": False, "score": 0.0,
+                    "reason": f"probe_error: {e}", "answer": "", "extracted": {}}
     turns = case["input"]["turns"]
     tid = None
     answer = ""
@@ -86,7 +101,7 @@ def run_case(client: httpx.Client, case: dict) -> dict:
         for t in turns:
             if t.get("role") != "user":
                 continue
-            tid, answer = chat_turn(client, tid, t["content"])
+            tid, answer = chat_turn(client, tid, t["content"], user_id)
     except Exception as e:                  # 链路异常如实记失败，不静默跳过
         return {"case_id": cid, "group": case["group"], "channel": channel,
                 "action": case.get("action"), "passed": False, "score": 0.0,
@@ -102,9 +117,10 @@ def main() -> None:
     data = json.loads((ROOT / "data" / "eval" / "eval_set_v2.json").read_text(encoding="utf-8"))
     cases = data["cases"]
     results: list[dict] = []
+    label = sys.argv[1] if len(sys.argv) > 1 else "baseline"   # before/after 标签，区分两张对比表
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     # 增量落盘：每判完一条立刻写 jsonl，长跑(183题~11min)中途崩也不丢已测结果（首跑 POST 500 丢全份的教训）。
-    dump = ROOT / "eval" / "reports" / f"v2-results-{ts}.jsonl"
+    dump = ROOT / "eval" / "reports" / f"v2-{label}-results-{ts}.jsonl"
     dump.parent.mkdir(parents=True, exist_ok=True)
     with httpx.Client(timeout=180) as client, dump.open("w", encoding="utf-8") as fh:
         for i, case in enumerate(cases, 1):
@@ -136,8 +152,8 @@ def main() -> None:
     }
     run_id = str(uuid.uuid4())
     # 先写报告再 POST：报告是本地证据，落库失败不该让 11 分钟的跑分白费（首跑教训）。
-    report = ROOT / "eval" / "reports" / f"v2-baseline-{ts}.md"
-    lines = [f"# 评测集 v2 基线 {ts}", "", f"run_id: {run_id}",
+    report = ROOT / "eval" / "reports" / f"v2-{label}-{ts}.md"
+    lines = [f"# 评测集 {data['version']} [{label}] {ts}", "", f"run_id: {run_id}",
              f"参考日: {data['reference_date']}  题数: {len(results)}  判分: 程序判分  路径: 线上同路", "",
              "## 总体", "", f"- overall_pass_rate: **{metrics['overall_pass_rate']}**",
              f"- 多轮通过率: {metrics['multi_turn_pass_rate']}（{len(multi)} 题）", "",
@@ -156,7 +172,8 @@ def main() -> None:
         with httpx.Client(timeout=120) as client:
             r = client.post(f"{PLATFORM}/api/eval/runs", headers=CONTRACT, json={
                 "runId": run_id,
-                "config": {"eval_set": "eval_set_v2", "reference_date": data["reference_date"],
+                "config": {"eval_set": "eval_set_v2", "eval_version": data["version"], "label": label,
+                           "reference_date": data["reference_date"],
                            "frozen_hash": data.get("frozen_data"), "scorer": "programmatic-v1",
                            "path": "online-same-path"},
                 "metrics": metrics, "cases": results,

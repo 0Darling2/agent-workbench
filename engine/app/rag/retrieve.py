@@ -45,18 +45,19 @@ def _rerank(query: str, docs: list[dict], top_k: int) -> tuple[list[dict], bool]
         return docs[:top_k], False
 
 
-def search(user_id: str, thread_id: str, query: str, top_k: int = 5,
+def search(user_id: str, query: str, top_k: int = 5,
            document_ids: list[str] | None = None) -> dict:
-    """隔离检索主入口。出参：{hits:[{chunk_id,document_id,text,score}], reranked:bool}。
-    越权（user/thread 不对）时 allowed 为空 → 两腿都空 → hits=[]（G2 越权断言靠它）。"""
-    allowed = store.allowed_chunk_ids(user_id, thread_id, document_ids)
+    """隔离检索主入口（E4 修订：user + document 两元，去 thread 腿，用户裁决 m02936）。
+    出参：{hits:[{chunk_id,document_id,text,score}], reranked:bool}。
+    越权（user 不对）时 allowed 为空 → 两腿都空 → hits=[]（越权红线断言靠它，user 腿独立承担）。"""
+    allowed = store.allowed_chunk_ids(user_id, document_ids)
     if not allowed:
         return {"hits": [], "reranked": False}
-    # Dense 腿：Chroma where 已带隔离，n_results 取候选池
+    # Dense 腿：Chroma where 已带隔离（仅 user 腿），n_results 取候选池
     dense = store.get_collection().query(
         query_embeddings=[get_embeddings().embed_query(query)],
         n_results=min(LEG_TOP, len(allowed)),
-        where={"$and": [{"user_id": user_id}, {"thread_id": thread_id}]},
+        where={"user_id": user_id},
     )
     dense_ids = [i for i in dense["ids"][0] if i in allowed]
     # BM25 腿：全量打分后只保留授权集合（store 注释里的 tradeoff）

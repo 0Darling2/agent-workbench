@@ -1,6 +1,9 @@
-# 双索引存储（阶段 2 / G2）。职责：Dense 腿=Chroma 嵌入式；BM25 腿=bm25s+jieba；隔离=元数据过滤。
-#教材仓库参照：Milvus user_id 分区 + BM25 稀疏腿；本项目 dev 形态用 Chroma where 过滤等价实现
-# 隔离三元组 user+thread+document_id（用户裁决 m00993：dev 嵌入式 / 部署 Milvus）。
+# 双索引存储（阶段 2 / G2；E4 隔离模型修订）。职责：Dense 腿=Chroma 嵌入式；BM25 腿=bm25s+jieba；隔离=元数据过滤。
+#教材仓库参照：Milvus user_id 分区 + BM25 稀疏腿；本项目 dev 形态用 Chroma where 过滤等价实现。
+# 隔离模型（用户裁决 m02936，改架构红线）：制度文档按 **user + document 两元** 隔离，去掉 thread 腿——
+#   制度/政策是用户级知识资产，不随聊天会话变化；聊天 thread 只管记忆/上下文，不再参与文档授权。
+#   原三元组 user+thread+document 导致 chat 路径（thread=t_chat_demo）与入库（thread=t_eval_*）不匹配→检索恒空，
+#   E4 去 thread 腿后，同一 user 在任何会话都能检索其授权文档；越权防线改由 user 腿独立承担（bob 查不到 alice 文档）。
 # 为什么 BM25 索引全局建、检索后过滤：bm25s 无元数据概念；30 文档规模全量打分毫秒级，
 # 过滤放在打分后不影响正确性（只影响性能，规模上来再换分区索引——面试可讲的 tradeoff）。
 import json
@@ -55,13 +58,15 @@ def load_bm25() -> tuple[bm25s.BM25, list[dict]]:
     return index, chunks
 
 
-def allowed_chunk_ids(user_id: str, thread_id: str,
+def allowed_chunk_ids(user_id: str,
                       document_ids: list[str] | None = None) -> set[str]:
-    """隔离三元组强制过滤：先问 Chroma 拿授权 chunk 集合，BM25 腿只许在这个集合里排名。
-    为什么 dense 腿也再过滤一次：query 的 where 已过滤，但双保险防 where 拼错静默漏权。"""
-    where: dict = {"$and": [{"user_id": user_id}, {"thread_id": thread_id}]}
+    """隔离过滤（E4 修订：user + document 两元，去 thread 腿，用户裁决 m02936）。
+    先问 Chroma 拿授权 chunk 集合，BM25 腿只许在这个集合里排名。
+    为什么 dense 腿也再过滤一次：query 的 where 已过滤，但双保险防 where 拼错静默漏权。
+    越权防线：user 腿独立承担——bob 的 user_id 查不到 alice 的文档（thread 不再参与授权）。"""
+    where: dict = {"user_id": user_id}
     if document_ids:
-        where = {"$and": [{"user_id": user_id}, {"thread_id": thread_id},
+        where = {"$and": [{"user_id": user_id},
                           {"document_id": {"$in": document_ids}}]}
     got = get_collection().get(where=where, include=[])
     return set(got["ids"])

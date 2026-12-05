@@ -21,9 +21,10 @@ class IngestReq(BaseModel):
 
 
 class SearchReq(BaseModel):
-    """检索请求：document_ids 可选=再收窄到指定文档（引用溯源场景）。"""
+    """检索请求：document_ids 可选=再收窄到指定文档（引用溯源场景）。
+    E4 修订：隔离改 user+document 两元（用户裁决 m02936），thread_id 保留仅为向后兼容，检索不再用它过滤。"""
     user_id: str
-    thread_id: str
+    thread_id: str = ""
     query: str
     top_k: int = 5
     document_ids: list[str] | None = None
@@ -45,4 +46,5 @@ def ingest(req: IngestReq, x_contract_version: str | None = Header(None)) -> dic
 @router.post("/search")
 def search_api(req: SearchReq, x_contract_version: str | None = Header(None)) -> dict:
     _check_contract(x_contract_version)
-    return search(req.user_id, req.thread_id, req.query, req.top_k, req.document_ids)
+    # E4：去 thread 腿，按 user+document 隔离（thread_id 兼容保留但不参与过滤）
+    return search(req.user_id, req.query, req.top_k, req.document_ids)
