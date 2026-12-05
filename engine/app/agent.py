@@ -15,10 +15,11 @@ E4 system_prompt 升级：从"最小人设"到"行为指令"——路由取数/�
 import os
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import wrap_model_call
+from langchain.agents.middleware import ToolErrorMiddleware, ToolRetryMiddleware, wrap_model_call
 from langchain_openai import ChatOpenAI
 
 from app.mcp.registry import enabled_mcp_tools
+from app.middleware.model_resilience import model_resilience
 from app.tools import (
     create_ticket,
     get_ticket,
@@ -60,13 +61,38 @@ async def filter_disabled_tools(request, handler):
     return await handler(request.override(tools=visible))
 
 
+# 只读幂等工具可安全重试（瞬时 MCP/连接故障）；create_ticket 是 mutating，不重试（重试可能重复建单，
+# 且审批 token 一次性，重试无意义）——照教材仓库retry_and_error.py 的"mutating 不重试"原则。
+_RETRYABLE_TOOLS = [
+    "search_docs", "query_value", "query_trend", "query_rank", "query_share",
+    "query_compare", "query_default", "query_turnover", "get_ticket", "list_tickets",
+]
+
+
+def _tool_error_message(exc, request):
+    """ToolErrorMiddleware 的 on_error：把工具异常转成模型可见的 ToolMessage 文本（而非抛栈崩溃）。
+
+    为什么需要：工具偶发异常（MCP 连接断等）时，给模型一条可读失败说明，让它如实告知用户/降级，
+    而不是整个 run 崩掉。返回 str → 框架包成 ToolMessage 回灌模型（同步/异步路径都走它）。
+    """
+    name = request.tool_call.get("name", "?")
+    return (f"工具 {name} 执行失败（{type(exc).__name__}）：{exc}。"
+            "请据此如实告知用户系统繁忙或改用其他方式，不要编造结果。")
+
 # system_prompt：E4 行为指令版（阶段 5 起由 preset 注入，agent 可切换的三层之一）
 agent = create_agent(
     model=_model,
     tools=[search_docs, query_value, query_trend, query_rank, query_share,
            query_compare, query_default, query_turnover,
            create_ticket, get_ticket, list_tickets],
-    middleware=[filter_disabled_tools],
+    # 阶段4 模型侧容错：model_resilience（fallback链+重试+故障注入）最外层包模型调用；
+    # filter_disabled_tools 逐次滤工具；ToolRetry 重试只读工具瞬时故障；ToolError 把工具异常转模型可见消息。
+    middleware=[
+        model_resilience,
+        filter_disabled_tools,
+        ToolRetryMiddleware(max_retries=1, tools=_RETRYABLE_TOOLS),
+        ToolErrorMiddleware(on_error=_tool_error_message),
+    ],
     system_prompt=(
         "你是 OpsIntel 企业运营分析助手，服务零售电商库存/周转/制度/工单场景。"
         "参考日（数据冻结绝对日期）为 2026-12-05，区间 2026-11-06 至 2026-12-05。"

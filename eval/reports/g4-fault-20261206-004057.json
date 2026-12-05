@@ -1,0 +1,97 @@
+{
+  "business": [
+    {
+      "phase": "normal",
+      "mode": "NONE",
+      "success_rate": 1.0,
+      "p95_ms": 110.3,
+      "circuit": "CLOSED",
+      "failureRate": 0.0,
+      "slowCallRate": 0.0,
+      "errors": {}
+    },
+    {
+      "phase": "DB_DOWN",
+      "mode": "DB_DOWN",
+      "success_rate": 0.0,
+      "p95_ms": 115.0,
+      "circuit": "OPEN",
+      "failureRate": 50.0,
+      "slowCallRate": 0.0,
+      "errors": {
+        "BUSINESS_DB_DOWN": 5,
+        "CIRCUIT_OPEN": 7
+      }
+    },
+    {
+      "phase": "recover-1",
+      "mode": "NONE",
+      "success_rate": 1.0,
+      "p95_ms": 104.8,
+      "circuit": "CLOSED",
+      "failureRate": 0.0,
+      "slowCallRate": 0.0,
+      "errors": {}
+    },
+    {
+      "phase": "SLOW",
+      "mode": "SLOW",
+      "success_rate": 0.083,
+      "p95_ms": 4113.7,
+      "circuit": "OPEN",
+      "failureRate": 0.0,
+      "slowCallRate": 50.0,
+      "errors": {
+        "CIRCUIT_OPEN": 11
+      }
+    },
+    {
+      "phase": "recover-2",
+      "mode": "NONE",
+      "success_rate": 1.0,
+      "p95_ms": 93.0,
+      "circuit": "CLOSED",
+      "failureRate": 0.0,
+      "slowCallRate": 0.0,
+      "errors": {}
+    }
+  ],
+  "model": [
+    {
+      "phase": "normal",
+      "mode": "none",
+      "success_rate": 1.0,
+      "p95_ms": 3266.9,
+      "lastModel": "qwen-plus",
+      "fallbackEvents": 0,
+      "chain": [
+        "qwen-plus",
+        "qwen-flash"
+      ]
+    },
+    {
+      "phase": "primary_down",
+      "mode": "primary_down",
+      "success_rate": 1.0,
+      "p95_ms": 2225.4,
+      "lastModel": "qwen-flash",
+      "fallbackEvents": 6,
+      "chain": [
+        "qwen-plus",
+        "qwen-flash"
+      ]
+    },
+    {
+      "phase": "recover",
+      "mode": "none",
+      "success_rate": 1.0,
+      "p95_ms": 3234.0,
+      "lastModel": "qwen-plus",
+      "fallbackEvents": 0,
+      "chain": [
+        "qwen-plus",
+        "qwen-flash"
+      ]
+    }
+  ]
+}

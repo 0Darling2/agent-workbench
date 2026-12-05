@@ -7,7 +7,8 @@
 # 为什么 PYTHONUTF8=1：中文 Windows 默认 GBK，langgraph.json 里的中文注释会解码炸（见 wiki/01）。
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-Get-Content "$root\engine\.env" | ForEach-Object {
+# -Encoding UTF8：.env 含中文注释/占位，PS5.1 默认按 GBK 读会 mangling（曾致 DeepSeek 占位误判已填）。
+Get-Content "$root\engine\.env" -Encoding UTF8 | ForEach-Object {
     if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$') {
         [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
     }

@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.mcp.registry import enabled_mcp_tools, refresh_enabled
+from app.middleware.model_resilience import set_fault, status as model_status
 from app.rag.api import router as rag_router
 
 
@@ -43,3 +44,19 @@ async def internal_tools():
         "local_tools": ["search_docs"],   # E4：lookup_inventory 桩已退役，本地只剩进程内检索工具
         "enabled_mcp_tools": sorted(enabled_mcp_tools()),
     }
+
+
+@app.post("/internal/debug/model-fault")
+async def model_fault(body: dict):
+    """阶段4 模型故障注入（仅开发期）：body {"mode":"primary_down"|"none"}。
+
+    primary_down 让主模型每次必失败 → 触发 fallback 链（qwen-turbo / deepseek），
+    演示"主模型挂了 agent 仍能用备选模型答题"。与 platform 的 /api/debug/fault（业务侧）对称，两侧各独立演示。
+    """
+    return set_fault(str(body.get("mode", "none")))
+
+
+@app.get("/internal/debug/model-status")
+async def model_fault_status():
+    """回读模型容错观测：最近用的模型 / fallback 次数 / 链 / 逐次尝试（G4 模型侧证据）。"""
+    return model_status()

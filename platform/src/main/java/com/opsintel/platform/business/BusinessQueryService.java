@@ -1,5 +1,7 @@
 package com.opsintel.platform.business;
 
+import io.github.resilience4j.bulkhead.annotation.Bulkhead;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -21,19 +23,25 @@ import java.util.Map;
  * <p>数据归属：opsintel_platform 库（架构红线：业务数据在 Java 侧）。只读，无写操作，故全部 L0。
  *
  * <p>口径来源：docs/wiki/05-metric-definitions.md（写死，改口径=改评测标尺，须同步重算标准答案）。
+ *
+ * <p>阶段 4 容错：每个公开取数方法挂 @CircuitBreaker/@Retry/@Bulkhead（共享实例 businessDb），
+ * 方法体首行调 fault.guard() 命中注入故障。DB 挂/慢查询 → 熔断打开 → 后续调用快速失败（CallNotPermittedException），
+ * 由 BusinessTools 转成结构化错误返回给 agent。容错分工红线：业务故障归 Java Resilience4j（模型故障归 Python middleware）。
  */
 @Service
 public class BusinessQueryService {
 
     private final JdbcTemplate jdbc;
+    private final FaultInjector fault;
 
     /** 参考日（数据冻结绝对日期，wiki/05）：缺省 asOf 时用它，不用"今天"等相对时间。 */
     private static final String DEFAULT_AS_OF = "2026-12-05";
     /** 周转天数窗口（30 天，与冻结区间 2026-11-06..12-05 一致）。 */
     private static final int DAYS = 30;
 
-    public BusinessQueryService(JdbcTemplate jdbc) {
+    public BusinessQueryService(JdbcTemplate jdbc, FaultInjector fault) {
         this.jdbc = jdbc;
+        this.fault = fault;
     }
 
     /**
@@ -42,7 +50,10 @@ public class BusinessQueryService {
      * 出参：warehouse_id（如 WH-EAST）；解析不到返回 null（调用方据此报"未找到仓库"，不编造）。
      * 为什么容错多种写法：口语错字组（EV 鲁棒题）故意给 "wheast"，取数通道必须能解析，否则该组全失败。
      */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public String resolveWarehouse(String w) {
+        fault.guard();   // 故障闸：DB_DOWN 抛 BusinessDbException / SLOW 休眠，命中注入故障
         if (w == null || w.isBlank()) {
             return null;
         }
@@ -63,7 +74,10 @@ public class BusinessQueryService {
      * SKU 解析：归一 "sku001" / "SKU001" / "SKU-001" → SKU-001，并校验存在。
      * 出参：sku_id 或 null。为什么校验存在：范围外/无数据题可能给不存在的 SKU，须如实报无而非编造。
      */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public String resolveSku(String s) {
+        fault.guard();
         if (s == null || s.isBlank()) {
             return null;
         }
@@ -76,7 +90,10 @@ public class BusinessQueryService {
     }
 
     /** 查值（wiki/05 §2）：某绝对日期/仓/SKU 的库存件数。无快照返回 null。 */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public Integer currentValue(String warehouseId, String skuId, String asOf) {
+        fault.guard();
         String date = (asOf == null || asOf.isBlank()) ? DEFAULT_AS_OF : asOf.trim();
         List<Integer> r = jdbc.queryForList(
                 "SELECT qty FROM inventory_snapshot WHERE snapshot_date = ?::date "
@@ -86,7 +103,10 @@ public class BusinessQueryService {
     }
 
     /** 走势（wiki/05 §3）：区间逐日 qty 序列，按日期升序。出参 [{date,qty}]。 */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public List<Map<String, Object>> trend(String warehouseId, String skuId) {
+        fault.guard();
         return jdbc.queryForList(
                 "SELECT snapshot_date::text AS date, qty FROM inventory_snapshot "
                         + "WHERE warehouse_id = ? AND sku_id = ? ORDER BY snapshot_date",
@@ -97,7 +117,10 @@ public class BusinessQueryService {
      * 周转天数（wiki/05 §1）：AVG(qty)*30 / SUM(orders.qty, status<>cancelled)。
      * 无销量（滞销 SKU-041..050）→ NULL（无定义），调用方据此报"无数据"，不得编造数值。
      */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public Double turnover(String warehouseId, String skuId) {
+        fault.guard();
         List<Double> r = jdbc.queryForList(
                 "WITH inv AS (SELECT AVG(qty) a FROM inventory_snapshot "
                         + "WHERE warehouse_id = ? AND sku_id = ?), "
@@ -112,7 +135,10 @@ public class BusinessQueryService {
      * 排行（wiki/05 §4）：滞销 top-k = 周转天数 DESC（仅有销量者，无定义不混入）。
      * 出参 [{sku,warehouse,days}]，与 gen_eval_set.turnover_ranking 同 SQL（保证评测/取数一致）。
      */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public List<Map<String, Object>> ranking(int k) {
+        fault.guard();
         return jdbc.queryForList(
                 "WITH inv AS (SELECT warehouse_id, sku_id, AVG(qty) a "
                         + "FROM inventory_snapshot GROUP BY 1, 2), "
@@ -132,7 +158,10 @@ public class BusinessQueryService {
      * 注意：gen_eval_set.share 旧 SQL 先过滤 warehouse_id 再 SUM OVER() → 恒 100%（ground-truth 缺陷）；
      * 用户裁决 m03138 已修 gen SQL 为条件聚合 + 重冻结 v2.2，本服务与评测标尺现一致（同口径）。
      */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public Double share(String warehouseId, String skuId, String asOf) {
+        fault.guard();
         String date = (asOf == null || asOf.isBlank()) ? DEFAULT_AS_OF : asOf.trim();
         List<Double> r = jdbc.queryForList(
                 "SELECT ROUND(100.0 * SUM(CASE WHEN warehouse_id = ? THEN qty ELSE 0 END) "
@@ -143,14 +172,20 @@ public class BusinessQueryService {
     }
 
     /** 对比（wiki/05 §6）：两仓同 SKU 同日期库存差值（wh1 - wh2）。任一仓无快照返回 null。 */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public Integer compare(String wh1, String wh2, String skuId, String asOf) {
+        fault.guard();
         Integer a = currentValue(wh1, skuId, asOf);
         Integer b = currentValue(wh2, skuId, asOf);
         return (a == null || b == null) ? null : a - b;
     }
 
     /** 默认值（wiki/05 §7）：sku.safety_stock_default 安全库存默认件数。 */
+    @CircuitBreaker(name = "businessDb")
+    @Bulkhead(name = "businessDb")
     public Integer safetyDefault(String skuId) {
+        fault.guard();
         List<Integer> r = jdbc.queryForList(
                 "SELECT safety_stock_default FROM sku WHERE sku_id = ?", Integer.class, skuId);
         return r.isEmpty() ? null : r.get(0);

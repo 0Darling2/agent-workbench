@@ -31,6 +31,9 @@
     <!-- Spring AI 版本统一入口：BOM 管住 mcp-server 及其传递依赖的版本对齐。
          1.1.8 = 带 streamable HTTP 传输（SDK 0.18.3）；1.0.0 只有旧 SSE，不满足契约①。 -->
     <spring-ai.version>1.1.8</spring-ai.version>
+    <!-- 阶段 4：业务侧容错。Resilience4j 是 Java 生态成熟的熔断/重试/舱壁库（教材仓库的
+         Python middleware 管模型故障，业务故障归 Java 侧——容错分工红线，见路线 md:52）。 -->
+    <resilience4j.version>2.2.0</resilience4j.version>
   </properties>
 
   <dependencyManagement>
@@ -61,6 +64,13 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-actuator</artifactId>
     </dependency>
+    <!-- 阶段 4：AOP（AspectJ 织入）。Resilience4j 的 @CircuitBreaker/@Bulkhead 注解靠 @Aspect 切面生效，
+         而切面织入需要 aspectjweaver（由本 starter 带入）。缺它则注解被静默忽略、熔断器记录不到任何调用
+         （G4 首跑 failRate=-1 / circuit 恒 CLOSED 的真根因）。 -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-aop</artifactId>
+    </dependency>
     <!-- 阶段 2：evalstore 落 platform 库（数据归属红线：评测/计费/注册归 Java 侧）。
          为什么 jdbc 而不是 jpa：评测表是 append-only 报表型，JdbcTemplate 直写 SQL 最透明，
          业务实体阶段 3 再议 jpa（避免过早引 ORM 魔法）。 -->
@@ -79,6 +89,20 @@
     <dependency>
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+    </dependency>
+    <!-- 阶段 4：Resilience4j 熔断/重试/舱壁（业务工具侧容错）。spring-boot3 starter 带 AOP 注解
+         (@CircuitBreaker/@Retry/@Bulkhead) + actuator 端点(/actuator/circuitbreakers 读状态)。
+         为什么业务故障归这里：DB 挂/慢查询是 Java 业务域的故障，与模型故障(Python middleware)分域治理。 -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-spring-boot3</artifactId>
+      <version>${resilience4j.version}</version>
+    </dependency>
+    <!-- 把熔断器指标绑到 Micrometer：/actuator/metrics 可看失败率/慢调用率/状态，G4 数字表的数据源之一 -->
+    <dependency>
+      <groupId>io.github.resilience4j</groupId>
+      <artifactId>resilience4j-micrometer</artifactId>
+      <version>${resilience4j.version}</version>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

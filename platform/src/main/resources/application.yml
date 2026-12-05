@@ -36,4 +36,36 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info   # G1 只开健康检查；阶段 7 再开 metrics/prometheus
+        # 阶段4：开 circuitbreakers/metrics/retries/bulkheads 端点，G4 读熔断状态与失败率/慢调用率
+        include: health,info,circuitbreakers,circuitbreakerevents,metrics,retries,bulkheads
+# 阶段4：业务侧容错（Resilience4j）。故障域=业务 DB（挂/慢查询），与模型故障(Python middleware)分域治理。
+# 实例名 businessDb 统一挂在 BusinessQueryService 的取数方法上（@CircuitBreaker/@Retry/@Bulkhead）。
+resilience4j:
+  circuitbreaker:
+    instances:
+      businessDb:
+        slidingWindowType: COUNT_BASED       # 按次数滑动窗口（演示可控，不按时间）
+        slidingWindowSize: 10                # 统计最近 10 次调用
+        minimumNumberOfCalls: 5              # 至少 5 次才开始算失败率（样本太少不误判）
+        failureRateThreshold: 50             # 失败率 ≥50% → 熔断打开
+        slowCallRateThreshold: 50            # 慢调用率 ≥50% → 也打开（慢查询拖垮系统同样要断）
+        slowCallDurationThreshold: 1000ms    # 单次 >1s 记为慢调用（正常取数是 ms 级）
+        waitDurationInOpenState: 5s          # 打开后等 5s 进半开试探（给 DB 恢复时间）
+        permittedNumberOfCallsInHalfOpenState: 3   # 半开放 3 次试探，成功则闭合
+        automaticTransitionFromOpenToHalfOpenEnabled: true  # 到点自动半开，不需外部触发
+        recordExceptions:                    # 这些异常计为失败（模拟 DB 故障 + 真实 JDBC 故障）
+          - com.opsintel.platform.business.BusinessDbException
+          - org.springframework.jdbc.CannotGetJdbcConnectionException
+          - java.sql.SQLException
+  retry:
+    instances:
+      businessDb:
+        maxAttempts: 2                       # 最多 2 次（1 次重试）：瞬时故障可自愈，持久故障不空转
+        waitDuration: 200ms
+        retryExceptions:
+          - com.opsintel.platform.business.BusinessDbException
+  bulkhead:
+    instances:
+      businessDb:
+        maxConcurrentCalls: 10               # 最多 10 并发取数：DB 挂时防线程/连接堆积（舱壁隔离）
+        maxWaitDuration: 0ms                 # 满了立即拒，不排队等待（快速失败优于排队拖死）
