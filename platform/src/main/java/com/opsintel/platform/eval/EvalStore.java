@@ -38,10 +38,13 @@ public class EvalStore {
                         + " VALUES (?,?::jsonb,?::jsonb,?)",
                 runId, jsonb(config), jsonb(metrics), cases.size());
         for (Map<String, Object> c : cases) {
+            // detail 存整条用例 payload（v2 富结构 group/channel/action/passed/score/reason/extracted）；
+            // G2 专有列 kind/hit/faithfulness 对 v2 为 null（V5 已放开 NOT NULL），旧 G2 行仍带值。
             jdbc.update("INSERT INTO eval_case_result(run_id, case_id, kind, hit, faithfulness,"
-                            + " retrieved_doc_ids, answer, judge_reason) VALUES (?,?,?,?,?,?::jsonb,?,?)",
+                            + " retrieved_doc_ids, answer, judge_reason, detail)"
+                            + " VALUES (?,?,?,?,?,?::jsonb,?,?,?::jsonb)",
                     runId, c.get("case_id"), c.get("kind"), c.get("hit"), c.get("faithfulness"),
-                    jsonb(c.get("retrieved_doc_ids")), c.get("answer"), c.get("judge_reason"));
+                    jsonb(c.get("retrieved_doc_ids")), c.get("answer"), c.get("judge_reason"), jsonb(c));
         }
     }
 
@@ -72,14 +75,16 @@ public class EvalStore {
         return rows;
     }
 
-    /** 单 run 逐用例：复盘越权/低分用例靠它。 */
+    /** 单 run 逐用例：复盘越权/低分用例靠它。detail 承载 v2 富结构（group/channel/action/passed/score）。 */
     public List<Map<String, Object>> listCases(String runId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT case_id, kind, hit, faithfulness, retrieved_doc_ids::text AS retrieved_doc_ids,"
-                        + " answer, judge_reason FROM eval_case_result WHERE run_id=? ORDER BY case_id",
+                        + " answer, judge_reason, detail::text AS detail"
+                        + " FROM eval_case_result WHERE run_id=? ORDER BY case_id",
                 runId);
         for (Map<String, Object> row : rows) {
             row.put("retrieved_doc_ids", parseJson(row.get("retrieved_doc_ids")));
+            row.put("detail", parseJson(row.get("detail")));
         }
         return rows;
     }
