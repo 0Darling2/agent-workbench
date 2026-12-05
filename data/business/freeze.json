@@ -1,0 +1,22 @@
+{
+  "seed": 20261205,
+  "reference_date": "2026-12-05",
+  "days": 30,
+  "date_range": [
+    "2026-11-06",
+    "2026-12-05"
+  ],
+  "counts": {
+    "warehouse": 3,
+    "sku": 50,
+    "inventory_snapshot": 4500,
+    "orders": 5000
+  },
+  "sha256": {
+    "warehouse": "106482d17922b110a9b1c5f69d10b568c31c48574767622e7f79bdde7a65f5e3",
+    "sku": "60d656b5501feee33d6b707a454105f55cecdddc7d19e80c8b89a288451c2255",
+    "inventory_snapshot": "92d7780861ff5bdd9692dac4ba35e0280e482a9bfe84bb5450f6798b1c959420",
+    "orders": "ecb77c4387d7df4df1540b76c69cbacf8627c25fa343489621f7c4d1b04d1a41"
+  },
+  "note": "SKU-041..050 滞销无订单；SKU-001 华东仓库存强升（J1 归因主角）"
+}
