@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.mcp.registry import enabled_mcp_tools, refresh_enabled
 from app.middleware.model_resilience import set_fault, status as model_status
+from app.presets import describe_presets
 from app.rag.api import router as rag_router
 
 
@@ -60,3 +61,25 @@ async def model_fault(body: dict):
 async def model_fault_status():
     """回读模型容错观测：最近用的模型 / fallback 次数 / 链 / 逐次尝试（G4 模型侧证据）。"""
     return model_status()
+
+
+@app.get("/internal/presets")
+async def internal_presets():
+    """preset 注册中心的权威视图（阶段5 / G5）：四个 graph 的工具面/模型档位/skills/记忆命名空间/预算。
+
+    为什么权威源在 engine：preset 决定的是 agent 怎么建（工具与模型链），只有 engine 知道真相；
+    platform 的 /api/presets 代理本端点，避免两侧各存一份配置而漂移（单一事实来源）。
+    """
+    return {"presets": describe_presets()}
+
+
+@app.get("/internal/subagents")
+async def internal_subagents():
+    """子代理派发观测（阶段5 / G5 证据）：最近派发记录（名字/成功/报告字符数/是否截断）。
+
+    为什么需要：G5 要证明"批量活真的走了子代理"，而不是主代理自己硬做；
+    派发日志是进程内事实，比从模型自由文本里猜更可靠。
+    """
+    from app.subagents.definitions import DESCRIPTIONS
+    from app.subagents.task_tool import dispatch_log
+    return {"available": DESCRIPTIONS, "dispatches": dispatch_log()}

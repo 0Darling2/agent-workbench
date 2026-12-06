@@ -47,16 +47,28 @@ public class EngineClient {
     /**
      * 流式对话：返回 SSE 事件流（每个事件是一段模型输出/工具事件）。
      * stream_mode=messages：要 token 级增量而不是整图状态快照，前端才能打字机效果。
-     * assistant_id=opsintel：对应 engine/langgraph.json 里注册的 graph 名。
+     * assistant_id=preset（阶段5）：对应 engine/langgraph.json 里注册的 graph 名
+     *   （opsintel 运营分析 / research 深研 / audit 只读审计）；空则回落 opsintel。
+     *   切换是**会话级**的：同一 thread 换 assistant_id 即换 agent，记忆按 (user,preset) 命名空间不串。
      * E4 认证注入：config.configurable.user_id 把 platform 决定的身份传进 graph 运行配置，
      *   engine 工具经 RunnableConfig 读取（模型不得自填身份，越权防线）。
+     * 阶段5 模型 override：config.configurable.model（L1 通知+计费，风险可逆不走 L2 审批），
+     *   engine 的 model_resilience 把它插到 fallback 链首。
      */
-    public Flux<ServerSentEvent<String>> streamChat(String threadId, String message, String userId) {
+    public Flux<ServerSentEvent<String>> streamChat(String threadId, String message, String userId,
+                                                    String preset, String model) {
+        // configurable 用 HashMap 而非 Map.of：model 可为 null（Map.of 不接受 null 值）
+        Map<String, Object> configurable = new java.util.HashMap<>();
+        configurable.put("user_id", userId);
+        configurable.put("preset", preset != null ? preset : "opsintel");
+        if (model != null && !model.isBlank()) {
+            configurable.put("model", model);
+        }
         Map<String, Object> body = Map.of(
-                "assistant_id", "opsintel",
+                "assistant_id", preset != null && !preset.isBlank() ? preset : "opsintel",
                 "input", Map.of("messages", List.of(Map.of("role", "user", "content", message))),
                 "stream_mode", "messages",
-                "config", Map.of("configurable", Map.of("user_id", userId)));
+                "config", Map.of("configurable", configurable));
         return webClient.post()
                 .uri("/threads/{id}/runs/stream", threadId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -64,6 +76,18 @@ public class EngineClient {
                 .bodyValue(body)
                 .retrieve()
                 .bodyToFlux(new ParameterizedTypeReference<ServerSentEvent<String>>() {});
+    }
+
+    /**
+     * preset 注册中心视图（阶段5 / G5）：代理 engine 的 /internal/presets。
+     * 为什么代理而不自己存一份：preset 决定 agent 怎么建（工具面/模型链），权威源在 engine；
+     *   platform 存副本会漂移。前端/演示脚本经 platform 拿列表（红线：engine 不对外）。
+     */
+    public Mono<JsonNode> getPresets() {
+        return webClient.get()
+                .uri("/internal/presets")
+                .retrieve()
+                .bodyToMono(JsonNode.class);
     }
 
     /**

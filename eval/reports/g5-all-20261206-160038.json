@@ -1,0 +1,82 @@
+{
+  "part": "all",
+  "passed": 15,
+  "total": 15,
+  "results": [
+    {
+      "name": "1a 启动异步拿 task_id",
+      "passed": true,
+      "detail": "task_id=01a24a5a-f61d-7384-aca6-416dd09c8583"
+    },
+    {
+      "name": "1b 后台跑着前台不卡",
+      "passed": true,
+      "detail": "前台时延=4.7s 含331=True 当时后台状态=running"
+    },
+    {
+      "name": "1c 后台 run 到达 success",
+      "passed": true,
+      "detail": "最终状态=success"
+    },
+    {
+      "name": "1d check 取回报告",
+      "passed": true,
+      "detail": "报告长度=370 摘要=任务 `01a24a5a-f61d-7384-aca6-416dd09c8583` 已完成，报告已生成。\n\n由于报告全文长度（1268 字符）超过上下文安全阈值，系统已将其**转存**，并分配唯一读取编号：  \n`tool_call_id "
+    },
+    {
+      "name": "1e 报告全文可取回（转存路径）",
+      "passed": true,
+      "detail": "转存字符=1268 取回长度=1121"
+    },
+    {
+      "name": "2a save_rule 写入",
+      "passed": true,
+      "detail": "threadA=01a24a5c 回答=已成功将规则「周转天数超过 30 天即视为滞销，必须提示风险。」写入您的长期记忆，后续所有本助手模式（opsintel）下的会话均自动生效。"
+    },
+    {
+      "name": "2b 跨会话读到规则",
+      "passed": true,
+      "detail": "threadB=01a24a5c 存储层证据=True 空记忆话术=False 回答=当前您在 OpsIntel 模式下的常驻规则为：\n\n> **周转天数超过 30 天即视为滞销，必须提示风险。**"
+    },
+    {
+      "name": "3a 工具面按 preset 差异",
+      "passed": true,
+      "detail": "audit=11 research=18 opsintel=19"
+    },
+    {
+      "name": "3b audit 拒写操作",
+      "passed": true,
+      "detail": "回答=只读审计模式无写权限，无法创建工单。建议切换到运营分析 preset 进行操作。"
+    },
+    {
+      "name": "3c 记忆不串（audit 读不到 opsintel 规则）",
+      "passed": true,
+      "detail": "回答=当前 audit 模式没有常驻规则（记忆为空）。"
+    },
+    {
+      "name": "3d audit 用轻量档",
+      "passed": true,
+      "detail": "lastModel=qwen-flash preset=audit"
+    },
+    {
+      "name": "3e 会话级模型 override",
+      "passed": true,
+      "detail": "lastModel=qwen-max preset=opsintel"
+    },
+    {
+      "name": "4a 大结果转存 state",
+      "passed": true,
+      "detail": "转存条目=['call_c4badc7c40b3407eb4d771'] 生效阈值offload_chars=1200"
+    },
+    {
+      "name": "4b read_large_result 分段取回",
+      "passed": true,
+      "detail": "全文字符=1445 取回片段=已读取转存结果 `call_c4badc7c40b3407eb4d771` 的全部内容（共 1 行，1445 字符），即原始 `query_rank(k=50)` 返回的完整字符串：\n\n> \"周转最慢 top-50（有销量，按周转天数降序）"
+    },
+    {
+      "name": "4c 长对话触发自动摘要",
+      "passed": true,
+      "detail": "消息数=12 摘要标记命中=True 生效阈值sum_messages=12"
+    }
+  ]
+}

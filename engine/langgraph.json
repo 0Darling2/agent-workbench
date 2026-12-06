@@ -1,11 +1,1 @@
-{
-  "_comment": "langgraph dev 的入口清单（阶段 1 / G1）。graphs 的键 opsintel 即 platform 调用时的 assistant_id。参照 教材仓库/langgraph.json 的三 graph 结构；我们 G1 只挂一个，阶段 5 再长异步研究 graph。",
-  "dependencies": ["."],
-  "graphs": {
-    "opsintel": "./app/agent.py:agent"
-  },
-  "http": {
-    "app": "./app/main.py:app"
-  },
-  "env": ".env"
-}
+{"_comment": "langgraph dev 的入口清单。graphs 的键即 platform 调用时的 assistant_id。阶段5（G5）：前台三 preset（opsintel 运营分析 / research 深研 / audit 只读审计）+ 后台 deep_research（异步研究，由 start_async_research 启动）。四个入口共用 app/agent_factory.py 的工厂，差异全在 app/presets.py 配置表——切换是配置级，不收用户上传代码。参照 教材仓库/langgraph.json 的多 graph 结构。", "dependencies": ["."], "graphs": {"opsintel": "./app/agent_factory.py:opsintel", "research": "./app/agent_factory.py:research", "audit": "./app/agent_factory.py:audit", "deep_research": "./app/agent_factory.py:deep_research"}, "http": {"app": "./app/main.py:app"}, "env": ".env"}

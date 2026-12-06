@@ -31,8 +31,12 @@ public class ChatController {
         this.engine = engine;
     }
 
-    /** 请求体：threadId 为空表示新会话；userId 为认证身份（E4 注入，缺省演示用户）。record 不可变，天然适合做 DTO。 */
-    public record ChatRequest(String threadId, String message, String userId) {}
+    /**
+     * 请求体：threadId 为空表示新会话；userId 为认证身份（E4 注入，缺省演示用户）；
+     * preset 为阶段5 的 agent 切换（opsintel/research/audit，空则默认运营分析）；
+     * model 为会话级模型 override（L1，可空）。record 不可变，天然适合做 DTO。
+     */
+    public record ChatRequest(String threadId, String message, String userId, String preset, String model) {}
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chat(@RequestBody ChatRequest request) {
@@ -43,10 +47,21 @@ public class ChatController {
         // E4 认证注入：身份由 platform 决定（当前从请求体取，阶段 3+ 换 JWT/会话），经 config 传给 engine，
         // 模型不得自填身份。缺省 u_ops_alice 仅为演示/兼容；评测 runner 按用例 input.user_id 显式传（越权题传 bob）。
         String userId = request.userId() != null ? request.userId() : "u_ops_alice";
+        // 阶段5 agent 切换：preset → assistant_id（会话级，同一 thread 可换）；空则 opsintel。
+        String preset = request.preset() != null && !request.preset().isBlank() ? request.preset() : "opsintel";
         // 流首事件 event:thread 把会话 id 告诉客户端：前端续聊、G1 重启恢复验收都靠它拿 id
         return threadId.flatMapMany(id -> Flux.concat(
                 Flux.just(ServerSentEvent.<String>builder().event("thread").data(id).build()),
-                engine.streamChat(id, request.message(), userId)));
+                engine.streamChat(id, request.message(), userId, preset, request.model())));
+    }
+
+    /**
+     * preset 列表（阶段5 / G5）：代理 engine 的权威注册中心视图，供前端/演示脚本选择要切换的 agent。
+     * 为什么经 platform：架构红线"engine 不对外"，浏览器只碰 :8080。
+     */
+    @GetMapping("/presets")
+    public Mono<JsonNode> presets() {
+        return engine.getPresets();
     }
 
     /**

@@ -14,6 +14,11 @@ Get-Content "$root\engine\.env" -Encoding UTF8 | ForEach-Object {
     }
 }
 $env:PYTHONUTF8 = '1'
+# NO_PROXY：阶段5 异步深研要自调用本机 engine（http://127.0.0.1:2024）。
+# 本机系统代理是 127.0.0.1:7897，httpx 默认 trust_env 会把 localhost 请求也送进代理→连不上自己。
+# 显式排除本机地址，保证"后台 run 由同一 dev 服务器承载"这条自调用链走得通（外网模型请求仍走代理）。
+$env:NO_PROXY = '127.0.0.1,localhost'
+$env:no_proxy = '127.0.0.1,localhost'
 Push-Location "$root\engine"
 # --no-reload（cli.py:442 有此开关）：inmem 每 10s 刷盘 .langgraph_api/*.pckl 会被 watchfiles
 # 误判为代码变更→每 10s 重载一次，请求打在重载间隙的旧代码上（阶段2 首跑 500 的真根因）。

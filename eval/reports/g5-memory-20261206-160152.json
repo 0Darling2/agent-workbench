@@ -1,0 +1,12 @@
+{
+  "part": "memory",
+  "passed": 1,
+  "total": 1,
+  "results": [
+    {
+      "name": "2b 跨会话读到规则（重启后）",
+      "passed": true,
+      "detail": "threadB=01a24a5f 存储层证据=True 空记忆话术=False 回答=您当前在 opsintel 模式下的常驻规则为：\n\n> **周转天数超过 30 天即视为滞销，必须提示风险。**"
+    }
+  ]
+}

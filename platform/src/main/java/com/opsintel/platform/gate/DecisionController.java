@@ -56,6 +56,39 @@ public class DecisionController {
         return Map.of("decision_id", id.toString(), "token", approval.getToken(id));
     }
 
+    /** 通用 L2 闸门（阶段5 replan 用）：engine 侧的写操作也走同一套审批台账与通行证机制。
+     *  body {tool_name, args, decision_id?, requested_by}
+     *  - 无 decision_id：申请审批 → 返回 APPROVAL_REQUIRED + decision_id（此刻不执行任何写）。
+     *  - 有 decision_id：平台内部取通行证 + 验签 + 核销 → 返回 APPROVED（或 DENIED + 原因）。
+     *  为什么不让 engine 拿 token：replan 的执行方是 engine 自己，没有 MCP 服务端替它验签，
+     *    所以把"取证→验签→核销"整段留在平台内完成，engine 只拿一个结果——token 永不进模型上下文。
+     *  为什么复用 ApprovalService 而不另造一套：L2 的语义（人工裁决、一次性、绑参数、可审计）
+     *    与建单完全相同，复用同一台账才能"每条 L2 写操作都有据可查"（G3/G5 共用一套证据）。 */
+    @PostMapping("/gate")
+    public Map<String, Object> gate(@RequestBody Map<String, Object> body) {
+        String toolName = String.valueOf(body.getOrDefault("tool_name", ""));
+        String requestedBy = String.valueOf(body.getOrDefault("requested_by", "u_ops_alice"));
+        Object decisionId = body.get("decision_id");
+        if (toolName.isBlank()) {
+            return Map.of("status", "ERROR", "message", "tool_name 不能为空");
+        }
+        @SuppressWarnings("unchecked")
+        Map<String, Object> args = (Map<String, Object>) body.getOrDefault("args", Map.of());
+        if (decisionId == null || String.valueOf(decisionId).isBlank()) {
+            return approval.requestApproval(toolName, args, requestedBy);
+        }
+        try {
+            UUID id = UUID.fromString(String.valueOf(decisionId));
+            String token = approval.getToken(id);   // 仅 approved/未核销/未过期才给
+            approval.verifyAndConsume(token, toolName, approval.computeArgsDigest(args));
+            return Map.of("status", "APPROVED", "decision_id", id.toString());
+        } catch (RuntimeException ex) {
+            // 验签失败/已核销/过期/参数被篡改 → 结构化拒绝（不抛栈给 engine，便于模型如实转达）
+            return Map.of("status", "DENIED", "decision_id", String.valueOf(decisionId),
+                    "message", String.valueOf(ex.getMessage()));
+        }
+    }
+
     /** 列台账（新→旧）：审计回放 + 面试演示"每条 L2 写操作都有据可查"。
      *  payload ::text 解包（与 EvalStore 同哲学，防 PGobject 漏给前端）。 */
     @GetMapping

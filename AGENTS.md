@@ -26,10 +26,11 @@
 - 三契约：① MCP streamable HTTP（照教材仓库`app/agents/mcp/documentation.py:10-17`：
   tool_name_prefix=True、handle_tool_errors=True、gather(return_exceptions=True)）；
   ② 双向 REST 带 `X-Contract-Version`，DTO+契约测试先行；③ SSE 只经 platform 代理，engine 不对外。
-- 数据归属：platform 库=用户/注册/业务/评测/计费；engine 库=checkpoint+Store；Redis 登录态限流 vs 模型重试计数。
+- 数据归属：platform 库=用户/注册/业务/评测/计费；engine 库=checkpoint+记忆(`agent_rules`)；Redis 登录态限流 vs 模型重试计数。
 - 容错分工：业务故障=Resilience4j(Java)；模型故障=middleware(Python)。不统一。
 - engine 启动必须 `--n-jobs-per-worker 5`（默认 1 堵异步子代理）。
-- 隔离三元组 user+thread+document_id 强制；MVP 不做 SaaS 多租户运营层。
+- 隔离：制度文档按 **user + document_id 两元**（用户裁决 m02936 去掉 thread 腿，聊天 thread 只管记忆/会话）；
+  业务数据与工单按认证身份注入（`configurable.user_id`），不得由模型自报；MVP 不做 SaaS 多租户运营层。
 - agent 切换=配置级 preset+模型+skills 三层；不收用户上传代码、不做引擎插拔层。
 
 ## 4. 本机环境约定
@@ -69,3 +70,27 @@
 - Python 侧也按"入口 → 工具 → 客户端/能力 → 存储"分层讲，并给出**从哪个文件看起的阅读顺序**。
 - 抽象定义讲不通时换"比喻 + 本项目真数据代入"；每站贴承重代码行 + 行号 + 为什么。
 - 用户自己写的理解/图要校验：对的肯定，错的指出并给真代码佐证（如 MCP 路径不走 X-Contract-Version、评测不用 ragas/不调 engine chat）。
+
+## 7. 阶段5 约定（多智能体 / 记忆 / 上下文工程）
+
+- **不引 deepagents**（用户裁决）：用 langchain 1.5.2 原生中间件 + 自研 task/offload/skills；
+  四个 graph 入口在 `engine/langgraph.json`（opsintel/research/audit/deep_research），装配在 `engine/app/agent_factory.py`。
+- preset 是**配置级**切换（`engine/app/presets.py`）：工具白名单 + 模型档位 + skills + 记忆 namespace + 预算；
+  会话级切换走 platform `preset` 参数 → engine `assistant_id`；模型 override 走 `configurable.model`（L1）。
+  不收用户上传代码、不做引擎插拔层（红线）。
+- 记忆：落 **engine 自有 PG 库 `opsintel_engine.agent_rules`**，主键 `(user_id, preset)`，上限 1500 字符按行截断
+  （用户裁决 m04629 选 B；迁移 `infra/migrations/V7__agent_rules_engine.sql`，连接串 `RULES_DATABASE_URI`）。
+  **不用 LangGraph Store**：公开 dev 的 Store 纯内存不刷盘，重启即丢（实测 SDK 查返回 None）；
+  checkpoint/threads 才刷盘到 `.langgraph_api`。注入用 `dynamic_prompt`（不要 before_agent 追加 SystemMessage，
+  会累积并被摘要吃掉）；`save_rule` 属 L1；读失败 fail-open、写失败如实告知。
+- 异步深研：`start_async_research` 用 SDK 显式 URL 自调用（`ENGINE_SELF_URL`，默认 http://127.0.0.1:2024），
+  **拉模式**回传（start 即结束本轮、用户问才 check）；台账在 `state.async_tasks`；`replan` 属 L2，
+  经 platform `POST /api/decisions/gate`（token 永不进模型上下文），闸门不可达 fail-CLOSED。
+- 上下文预算三档（环境变量可调）：`OFFLOAD_CHARS`(8000) / 清理 trigger 20000 / `SUM_TOKENS`(60000)+`SUM_MESSAGES`(40)；
+  顺序 offload → clearing → summarization（先不花钱的清理再摘要）；大结果存 `state.large_tool_results`，
+  预览头5尾5 + `read_large_result` 分段取回；`task` 输出排除清理（子代理报告是承重结论）。
+- 共享 helper 不要放在"模块级建 graph"的模块里（会循环导入）；工具过滤器在 `app/middleware/tool_filter.py`。
+- 本机自调用必须 `NO_PROXY=127.0.0.1,localhost`（系统代理 127.0.0.1:7897 会劫走 localhost）。
+- G5 验收：`scripts/run-engine-g5.ps1`（演示档 OFFLOAD_CHARS=1200/SUM_MESSAGES=12）→ `scripts/run-g5.ps1`
+  → 重启 engine → `scripts/run-g5-memory.ps1`（记忆跨重启）→ 验完 `run-engine.ps1` 起回默认档。
+  harness 全异步（httpx.AsyncClient.stream 必须 `async with` + `aiter_lines()`）。
