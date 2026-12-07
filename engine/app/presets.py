@@ -61,7 +61,7 @@ PRESETS: dict[str, dict] = {
         "model_primary": os.environ.get("MODEL_NAME", "qwen-plus"),
         "model_fallback": os.environ.get("MODEL_FALLBACK", "qwen-flash"),
         "skills": ["ops-analysis"],
-        "memory": "opsintel",          # 记忆命名空间末段（(users, uid, memory, rules)）
+        "memory": "opsintel",          # 记忆域末段：agent_rules 主键 (user_id, preset) 的 preset 段
         "allow_task": True,            # 允许派发同步子代理
         "allow_async": True,           # 允许启动异步深研
         "budget": _BUDGET_MAIN,

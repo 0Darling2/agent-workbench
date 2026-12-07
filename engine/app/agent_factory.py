@@ -60,7 +60,7 @@ def _tool_catalog() -> dict:
     from app.subagents.async_tasks import check_async_task, start_async_research
     catalog["start_async_research"] = start_async_research
     catalog["check_async_task"] = check_async_task
-    # 阶段5 步骤5：常驻规则记忆（本地工具，写 Store；L1 通知级，不走 registry/审批）
+    # 阶段5 步骤5：常驻规则记忆（本地工具，写 engine PG agent_rules；L1 通知级，不走 registry/审批）
     from app.memory.rules import list_rules, save_rule
     catalog["save_rule"] = save_rule
     catalog["list_rules"] = list_rules
