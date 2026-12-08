@@ -154,6 +154,7 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 | [docs/wiki/08-resilience.md](docs/wiki/08-resilience.md) | 双侧容错与故障注入（G4） |
 | [docs/wiki/09-multiagent-memory.md](docs/wiki/09-multiagent-memory.md) | 多智能体 / preset 切换 / 记忆 / 上下文预算（G5） |
 | [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
+| [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：19 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
 | [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
 | [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |
 | [docs/评测集设计.md](docs/评测集设计.md) | 评测规格冻结与判分设计 |
