@@ -62,6 +62,20 @@ ASYNC_DISCIPLINE = (
     "用户批准后带同一 decision_id 与完全相同参数重试；批准前不得自行打断重跑。"
 )
 
+DELIVERABLE_DISCIPLINE = (
+    "\n\n【交付物纪律（build_report / publish_artifact）】"
+    "\n- 用户要 Excel/PDF 报告 → 先把事实查全（取数工具/检索），再调 build_report(spec_json)。"
+    "spec 是 JSON：title 必填、as_of 参考日、summary 摘要、sections[{heading, body, table{columns, rows}}]、footer 口径说明。"
+    "\n- **表格里的数值必须来自工具返回**，不得自己推算或编造；行数控制在必要范围（上限 200 行、8 个小节）。"
+    "\n- **最低内容要求（校验会硬拒）**：至少一个小节；要 Excel 就必须至少有一张带数据行的表格；"
+    "summary 要写清结论。只有标题的空报告会被拒收——先取数、再写 spec，不要先调 build_report 再补数据。"
+    "\n- build_report 只产出**草稿**：平台校验入库后用户仍无法下载。要给用户下载链接，"
+    "必须再调 publish_artifact(report_group)——这是 L2 对外发布，首次返回待审批 decision_id。"
+    "\n- 拿到待审批单号就把单号告诉用户并结束本轮；用户批准后带同一 decision_id 重试，"
+    "成功后把返回的下载链接原样给用户，不要自己拼链接。"
+    "\n- 生成失败/被拒收就如实说明原因，绝不声称已交付。"
+)
+
 PROMPTS: dict[str, str] = {
     "opsintel": (
         "你是 OpsIntel 企业运营分析助手，服务零售电商库存/周转/制度/工单场景。"
@@ -73,6 +87,7 @@ PROMPTS: dict[str, str] = {
         "把工具返回的待审批要求转达用户即可，不得因此拒答或跳过审批。"
         + TASK_DISCIPLINE
         + ASYNC_DISCIPLINE
+        + DELIVERABLE_DISCIPLINE
     ),
     # ② 深研：多来源比较 + 报告写作；不直接改业务（无 create_ticket）
     "research": (
@@ -86,6 +101,7 @@ PROMPTS: dict[str, str] = {
         "\n- 你无业务写权限：用户要求建工单/改数据时，说明深研模式只读，请切到运营分析 preset 走审批。"
         + TASK_DISCIPLINE
         + ASYNC_DISCIPLINE
+        + DELIVERABLE_DISCIPLINE
     ),
     # ③ 只读审计：复核口径与数值，无任何写能力
     "audit": (
@@ -108,6 +124,8 @@ PROMPTS: dict[str, str] = {
         "\n3. 交叉核验：数值与制度口径是否一致，异常点单独列出。"
         "\n4. 产出报告：结论摘要 → 证据 → 风险与建议 → 待确认项。"
         "\n- 你不可派发子代理、不可再启动异步任务（防递归）；一次性把研究做完并给出完整报告。"
+        "\n- 报告写完调 build_report(spec_json) 产出 Excel/PDF 草稿并上传平台；"
+        "你**没有发布权限**（对外发布须人工批准），把 report_group 写进报告结尾交给前台处理。"
     ),
 }
 

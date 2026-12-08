@@ -17,6 +17,8 @@ var/
 # RAG 双索引本地产物（可由 scripts/ingest_corpus.py 复算，不进仓库）
 engine/.chroma/
 engine/.bm25/
+# 沙箱临时工作目录（每次运行后即删，只留空壳目录）
+engine/.sandbox/
 .idea/
 .vscode/
 *.iml

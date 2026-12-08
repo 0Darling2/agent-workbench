@@ -72,6 +72,10 @@ def _tool_catalog() -> dict:
     from app.subagents.replan import replan
     catalog["read_skill"] = read_skill
     catalog["replan"] = replan
+    # 阶段6：交付物（沙箱生成+上传 / L2 发布）。build_report 是草稿动作，publish_artifact 是不可逆对外动作
+    from app.deliverables.tools import build_report, publish_artifact
+    catalog["build_report"] = build_report
+    catalog["publish_artifact"] = publish_artifact
     return catalog
 
 

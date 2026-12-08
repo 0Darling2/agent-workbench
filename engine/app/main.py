@@ -63,6 +63,24 @@ async def model_fault_status():
     return model_status()
 
 
+@app.post("/internal/debug/sandbox-fault")
+async def sandbox_fault(body: dict):
+    """阶段6 沙箱故障注入（仅开发期）：body {"mode":"timeout"|"none"}。
+
+    timeout 让沙箱跑死循环脚本 → 验证 30s 超时强杀真的生效、engine 自身不崩、返回结构化错误。
+    G6 断言5 的证据来源：防护不能只写在文档里，要能当场演示。
+    """
+    from app.sandbox.runner import set_fault as set_sandbox_fault
+    return set_sandbox_fault(str(body.get("mode", "none")))
+
+
+@app.get("/internal/debug/sandbox-status")
+async def sandbox_status():
+    """回读沙箱防护参数（超时/产物大小上限/当前故障模式），供 harness 打印真实生效值。"""
+    from app.sandbox.runner import status as sandbox_state
+    return sandbox_state()
+
+
 @app.get("/internal/presets")
 async def internal_presets():
     """preset 注册中心的权威视图（阶段5 / G5）：四个 graph 的工具面/模型档位/skills/记忆命名空间/预算。

@@ -94,3 +94,22 @@
 - G5 验收：`scripts/run-engine-g5.ps1`（演示档 OFFLOAD_CHARS=1200/SUM_MESSAGES=12）→ `scripts/run-g5.ps1`
   → 重启 engine → `scripts/run-g5-memory.ps1`（记忆跨重启）→ 验完 `run-engine.ps1` 起回默认档。
   harness 全异步（httpx.AsyncClient.stream 必须 `async with` + `aiter_lines()`）。
+
+## 8. 阶段6 约定（沙箱交付）
+
+- **模型不写代码，只提供数据**：`build_report(spec_json)` → `app/sandbox/spec.py` 校验 →
+  子进程跑固定脚本 `app/sandbox/build_report.py`（openpyxl / reportlab CID `STSong-Light`）。
+  不引入"模型写任意代码再执行"的路径（提示注入会升级成任意代码执行）。
+- 沙箱七条隔离：临时目录跑完即删 / `timeout=30` 强杀 / **环境白名单不给任何密钥** / `python -I` /
+  输出截断 4000 / 产物白名单 + magic bytes / 体量上限（8 小节 200 行 10 列 20MB）。
+  **本机无 Docker，不声称容器级隔离**（无 jail / 网络禁用 / cgroup / 降权）。
+- **校验含最低内容要求**：至少一个小节；要 Excel 就必须至少一张带数据行的表格。
+  理由：只校验格式会让空壳报告一路绿灯发布（G6 真实发生过）。
+- 校验与落盘在 **platform**（`ArtifactService.receive` 独立重算 sha256），engine 不自证。
+- 生成与发布拆两个工具；发布走 L2（`publish_artifact` → `/api/artifacts/{group}/publish` → 审批）；
+  下载令牌 HMAC 四道闸 + `status=published` + 落盘后再算 sha256；**下载密钥与审批密钥分开**。
+  下载令牌可重复用（产物要反复下载），审批通行证一次性。
+- 后台 `deep_research` 只给 `build_report`，**不给 publish**（不可逆对外动作回前台由人批准）。
+- 故障注入状态是**进程内**的：harness 必须用 HTTP 打开服务端开关并走真实对话验证，
+  不能在本进程 `set_fault` 后直接调工具（会假失败/假成功）。
+- G6 验收：`scripts/run-g6.ps1`（6 断言，含"解析真正下载到的字节"确认产物非空壳）。

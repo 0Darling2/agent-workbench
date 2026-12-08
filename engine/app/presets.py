@@ -30,6 +30,10 @@ _TICKET_WRITE = ["create_ticket"]
 # 异步深研两件套（阶段5 步骤4）：start 启动后台 run 立即返回 task_id，check 拉模式查状态/取报告
 _ASYNC_TOOLS = ["start_async_research", "check_async_task"]
 
+# 交付物两件套（阶段6）：build_report 沙箱生成+上传（草稿，不可下载）；
+# publish_artifact 是 L2 不可逆对外发布，必须人工批准。拆两个工具=逼模型显式走一次审批。
+_DELIVERABLE_TOOLS = ["build_report", "publish_artifact"]
+
 # 上下文预算（阶段5设计.md §3.5：照教材按我们模型上下文缩小，便于演示触发）
 # offload_chars：工具结果超过这么多字符就转存 state + 预览（教材 20000 tokens≈80000 字符，我们 8000）
 # clear_trigger/clear_at_least/keep：旧工具结果清理（原生 ContextEditingMiddleware）
@@ -57,7 +61,8 @@ PRESETS: dict[str, dict] = {
         "label": "运营分析",
         "description": "库存/周转/制度问答，可经审批创建工单，可派发子代理与启动异步深研",
         "tools": ["search_docs", *_QUERY_TOOLS, *_TICKET_READ, *_TICKET_WRITE, "task", *_ASYNC_TOOLS,
-                  "save_rule", "list_rules", "read_large_result", "read_skill", "replan"],
+                  "save_rule", "list_rules", "read_large_result", "read_skill", "replan",
+                  *_DELIVERABLE_TOOLS],
         "model_primary": os.environ.get("MODEL_NAME", "qwen-plus"),
         "model_fallback": os.environ.get("MODEL_FALLBACK", "qwen-flash"),
         "skills": ["ops-analysis"],
@@ -71,7 +76,8 @@ PRESETS: dict[str, dict] = {
         "label": "深研",
         "description": "多仓对比/制度比较/供应商与滞销深研，产出报告；可启动异步任务，replan 需审批",
         "tools": ["search_docs", *_QUERY_TOOLS, *_TICKET_READ, "task", *_ASYNC_TOOLS,
-                  "save_rule", "list_rules", "read_large_result", "read_skill", "replan"],
+                  "save_rule", "list_rules", "read_large_result", "read_skill", "replan",
+                  *_DELIVERABLE_TOOLS],
         "model_primary": os.environ.get("MODEL_NAME", "qwen-plus"),
         "model_fallback": os.environ.get("MODEL_FALLBACK", "qwen-flash"),
         "skills": ["deep-research"],
@@ -97,7 +103,9 @@ PRESETS: dict[str, dict] = {
     "deep_research": {
         "label": "异步深研（后台）",
         "description": "后台研究 graph：取数+检索+写作，产出研究报告；无派发/无异步启动，防递归",
-        "tools": ["search_docs", *_QUERY_TOOLS, "read_large_result", "read_skill"],
+        # 后台只给 build_report（产出草稿），**不给 publish_artifact**：
+        # 后台无人盯着，对外发布这种不可逆动作必须回到前台由人批准（阶段6 设计）
+        "tools": ["search_docs", *_QUERY_TOOLS, "read_large_result", "read_skill", "build_report"],
         "model_primary": os.environ.get("MODEL_NAME", "qwen-plus"),
         "model_fallback": os.environ.get("MODEL_FALLBACK", "qwen-flash"),
         "skills": ["deep-research"],

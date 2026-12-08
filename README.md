@@ -77,6 +77,8 @@ sequenceDiagram
 | G3 | 业务工具经 MCP 暴露 + 工具注册中心 + 审批 Decision Gate | 13/13 断言：审批建单 / 三类绕过全拒 / 启停同步 |
 | E1–E4 | **评测驱动**：冻结业务库 + 冻结 183 题评测集（14 能力组×3 通道，全程序判分）+ 7 个语义取数工具 + 认证注入 | 同标尺 before/after：**0.1257 → 0.9617**（23→176/183） |
 | G4 | 双侧容错 + 故障注入 | 10/10 断言：DB_DOWN 成功率 1.00→0.00、熔断 OPEN、快速失败 P95 仍 115ms；主模型故障时自动换 qwen-flash **成功率仍 1.00** |
+| G5 | 多智能体 + 记忆 + 上下文工程：4 个配置级 preset、2 同步子代理 + 1 异步研究 graph、跨会话记忆、offload/清理/摘要三档预算、skills 渐进披露 | 15/15 断言 + 重启后记忆 1/1；异步跑着前台 4.7s 不卡；preset 工具面 19/18/11 且记忆不串 |
+| G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
 
 评测三原则：**程序判分**（不靠 LLM 裁判）、**数据冻结**（业务库与评测集带 SHA256 冻结哈希，标准答案独立 SQL 复算）、**线上同路**（评测走真实 agent 对话链，不为跑分改 prompt）。评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 
@@ -85,7 +87,7 @@ sequenceDiagram
 | 侧 | 技术 |
 |---|---|
 | platform | Java 17 · Spring Boot 3.5 · Spring AI 1.1.8（MCP Server, streamable HTTP）· Resilience4j 2.2 · JdbcTemplate · PostgreSQL 16 |
-| engine | Python 3.13 · LangGraph 1.2 / langchain 1.5 · langchain-mcp-adapters · Chroma（嵌入式向量）· bm25s + jieba · 百炼 text-embedding-v3 / gte-rerank-v2 |
+| engine | Python 3.13 · LangGraph 1.2 / langchain 1.5 · langchain-mcp-adapters · Chroma（嵌入式向量）· bm25s + jieba · 百炼 text-embedding-v3 / gte-rerank-v2 · openpyxl / reportlab（沙箱内生成 Excel/PDF） |
 | 模型 | 百炼 qwen-plus（主）→ qwen-flash（fallback）；DeepSeek 跨平台末跳已就绪待 key |
 | 评测 | 自研程序判分器 + 线上同路 runner，run/case 落 platform 库（append-only） |
 | 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI |
@@ -95,12 +97,14 @@ sequenceDiagram
 ```
 agent-workbench/
 ├─ platform/          Java 平台后端（controller / service / gate / registry / eval）
-├─ engine/            Python Agent 引擎（app/agent.py 入口；app/rag、app/mcp、app/middleware）
+├─ engine/            Python Agent 引擎（app/agent_factory.py 四 graph；app/rag、app/mcp、app/middleware、app/subagents、app/sandbox、app/deliverables）
 ├─ eval/              判分器 scorer.py + 线上同路 runner + 报告
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
-├─ infra/migrations/  V2–V6 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册）
-├─ docs/wiki/         00–08 阶段导读（每阶段一篇，含踩坑与复跑法）
+├─ infra/migrations/  V2–V8 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物）
+├─ docs/wiki/         00–10 阶段导读（每阶段一篇，含踩坑与复跑法）
+├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
+├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
 ├─ docs/概念复习笔记.md  概念讲义（比喻+真数据+承重决策）
 ├─ docs/评测集设计.md    评测规格与判分设计
 └─ AGENTS.md          AI 协作公约（注释规范 / 决策纪律 / 架构红线）
@@ -132,10 +136,8 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 
 ## 路线进度（门禁制，不按日期）
 
-- ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错
-- ▶ 阶段 5：多智能体（planner+同步子代理+异步研究 graph）+ Store 记忆 + 上下文工程（offload/摘要）+ agent preset 三层切换
-- ○ 阶段 6：沙箱交付（Excel/PDF 产物校验→上传→审批发布）
-- ○ 阶段 7：可观测看板 + 计费 + 评测闭环 + 前端包装 + 公开投递版
+- ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错 · ✔ G5 多智能体+记忆+上下文工程 · ✔ G6 沙箱交付
+- ▶ 阶段 7：部署与包装（Docker 化、PG checkpoint 落库演示、可观测/计费、前端与演示脚本、公开投递版）
 
 ## 文档索引
 
@@ -150,6 +152,9 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 | [docs/wiki/06-eval-v2.md](docs/wiki/06-eval-v2.md) | 183 题评测集与程序判分（E3） |
 | [docs/wiki/07-eval-driven-e4.md](docs/wiki/07-eval-driven-e4.md) | 评测驱动取数通道（E4，before/after） |
 | [docs/wiki/08-resilience.md](docs/wiki/08-resilience.md) | 双侧容错与故障注入（G4） |
+| [docs/wiki/09-multiagent-memory.md](docs/wiki/09-multiagent-memory.md) | 多智能体 / preset 切换 / 记忆 / 上下文预算（G5） |
+| [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
+| [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
 | [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |
 | [docs/评测集设计.md](docs/评测集设计.md) | 评测规格冻结与判分设计 |
 | [AGENTS.md](AGENTS.md) | AI 协作公约（注释四层 / 决策纪律 / 架构红线） |
