@@ -34,6 +34,10 @@
 | 17 | [deliverable](deliverable.html) | Java 侧产物把关：校验入库 → 发布审批 → 签名下载 |
 | 18 | [stage6-code](stage6-code.html) | 阶段6 两层新增代码的全景（生成在 Python，把关在 Java） |
 | 19 | [eval](eval.html) | 评测结果怎么入库、怎么查 |
+| 20 | [billing-chain](billing-chain.html) | 阶段7 计费：用量怎么变成整数微元账（最外层中间件 → 契约门 → 单价现查 → append-only） |
+| 21 | [admin-console](admin-console.html) | 阶段7 管理端：同源伺服六 tab、写操作走人门、错误 fail-loud |
+| 22 | [presets-custom](presets-custom.html) | 阶段7 自定义 preset：yaml 白名单校验、坏文件跳过、静态注册要重启 |
+| 23 | [checkpoint-forms](checkpoint-forms.html) | 阶段7 checkpoint 两形态：dev 刷盘 pckl vs 部署 PG 落库（数行证据） |
 
 ## 二、按侧分类
 
@@ -49,6 +53,7 @@
 | [deliverables](deliverables.html) | `engine/app/deliverables/` | 生成报告 + 申请发布两个工具 |
 | [sandbox](sandbox.html) | `engine/app/sandbox/` | 规格校验 / 子进程监工 / 渲染脚本 |
 | [subagents-callmap](subagents-callmap.html) | `engine/app/subagents/` | 同步子代理、异步深研、replan 审批 |
+| [presets-custom](presets-custom.html) | `engine/app/custom_presets.py` + `engine/presets_custom/` | yaml 白名单校验、坏文件跳过不崩、合并进 PRESETS |
 
 ### platform（Java Spring Boot，:8080）
 
@@ -62,6 +67,7 @@
 | [gate](gate.html) | `gate/` | 决策台账 + HMAC 一次性通行证 |
 | [deliverable](deliverable.html) | `deliverable/` | 产物校验入库、按组发布、签名下载 |
 | [eval](eval.html) | `eval/` | 评测 run 与用例落库、查询 |
+| [admin-console](admin-console.html) | `static/admin/` | 同源六 tab：人门写操作、只读查询、fail-loud 横幅 |
 
 ### 跨层全景
 
@@ -70,6 +76,8 @@
 | [engine-callflow](engine-callflow.html) | 一次提问的完整时序（主链） |
 | [engine-branches](engine-branches.html) | 工具四条分支的时序 |
 | [stage6-code](stage6-code.html) | 阶段6 新增代码的两层分工 |
+| [billing-chain](billing-chain.html) | 阶段7 计费链路：engine 最外层中间件 → platform 整数微元账 |
+| [checkpoint-forms](checkpoint-forms.html) | 阶段7 checkpoint 两形态：dev pckl vs 部署 PG（scripts/pg_checkpoint_demo.py 数行证据） |
 
 ## 三、看图的两个提醒
 
