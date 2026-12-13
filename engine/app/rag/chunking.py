@@ -10,10 +10,12 @@ def split_markdown(text: str) -> list[str]:
     """入参：markdown 全文；出参：块列表（每块自带标题前缀，检索结果可溯源到文档小节）。"""
     lines = text.splitlines()
     title = next((ln for ln in lines if ln.startswith("# ")), "")
-    # 去掉 frontmatter 行（doc_id/owner/category）：它们是隔离元数据，不该进语义索引
+    # 去掉 frontmatter 行（doc_id/owner/category）：它们是隔离元数据，不该进语义索引。
+    # 注意必须保留空行（G7 单测抓到的 bug：旧版 `if ln and ...` 把空行滤掉，
+    # 导致 split("\n\n") 永远切不出段落 → CHUNK_SIZE/OVERLAP 全是死代码，整篇恒一块）。
     body = "\n".join(
         ln for ln in lines
-        if ln and not ln.startswith("# ")
+        if not ln.startswith("# ")
         and not ln.startswith(("doc_id:", "owner:", "category:"))
     )
     paras = [p.strip() for p in body.split("\n\n") if p.strip()]

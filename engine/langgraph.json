@@ -1,5 +1,5 @@
 {
-  "_comment": "langgraph dev 的入口清单。graphs 的键即 platform 调用时的 assistant_id。阶段5（G5）：前台三 preset（opsintel  运营分析 / research 深研 / audit 只读审计）+ 后台 deep_research（异步研究，由 start_async_research 启动）。四个入口共用 app/agent_factory.py 的工厂，差异全在 app/presets.py 配置表——切换是配置级，不收用户上传代码。参照 教材仓库/langgraph.json 的多 graph 结构。",
+  "_comment": "langgraph dev 的入口清单。graphs 的键即 platform 调用时的 assistant_id。阶段5（G5）：前台三 preset（opsintel 运营分析 / research 深研 / audit 只读审计）+ 后台 deep_research（异步研究，由 start_async_research 启动）。阶段7（G7）：ops_lite 是自定义 YAML preset 示例（engine/presets_custom/ops_lite.yaml，base=opsintel 换轻量模型）——新增自定义 preset 照此加一行并重启。所有入口共用 app/agent_factory.py 的工厂，差异全在 app/presets.py 配置表（含 YAML 合并）——切换是配置级，不收用户上传代码。参照 教材仓库/langgraph.json 的多 graph 结构。",
   "dependencies": [
     "."
   ],
@@ -7,7 +7,8 @@
     "opsintel": "./app/agent_factory.py:opsintel",
     "research": "./app/agent_factory.py:research",
     "audit": "./app/agent_factory.py:audit",
-    "deep_research": "./app/agent_factory.py:deep_research"
+    "deep_research": "./app/agent_factory.py:deep_research",
+    "ops_lite": "./app/agent_factory.py:ops_lite"
   },
   "http": {
     "app": "./app/main.py:app"

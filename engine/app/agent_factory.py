@@ -13,7 +13,7 @@
   → filter_disabled_tools（registry 停用即消失，G3 断言3）
   → ToolRetryMiddleware（只读幂等工具才重试；mutating 不重试）
   → ToolErrorMiddleware（工具异常转模型可见消息，不崩 run）
-  阶段5 后续步骤再插入：记忆注入 / skills 披露 / 摘要 / 旧结果清理 / 大结果 offload。
+  记忆注入 / skills 披露 / offload / 清理 / 摘要 均已接线（:116-138，顺序理由见行内注释）。
 """
 from __future__ import annotations
 
@@ -24,9 +24,10 @@ from langchain.agents.middleware import (
     ToolRetryMiddleware,
 )
 
+from app.middleware.billing import make_billing_middleware
 from app.middleware.model_resilience import build_chain, make_model_resilience
 from app.middleware.tool_filter import make_registry_filter
-from app.presets import get_preset, preset_names
+from app.presets import CUSTOM_LOADED, get_preset, preset_names
 from app.prompts import prompt_for
 from app.state import WorkbenchState
 
@@ -101,12 +102,21 @@ def build_agent(preset_name: str):
     missing = [n for n in cfg["tools"] if n not in catalog]
     if missing:
         raise KeyError(f"preset {preset_name} 声明了未登记的工具: {missing}")
-    tools = [catalog[n] for n in cfg["tools"]]
+    # allow_* 开关在此**强制执行**（m07906 批办：声明与执行合一，消除双事实来源漂移）——
+    # allow_task/allow_async 为 False 时，即使 tools 误写了 task/异步工具，装配时也会被剥掉。
+    gated: set[str] = set()
+    if not cfg.get("allow_task", True):
+        gated.add("task")
+    if not cfg.get("allow_async", True):
+        gated.update(("start_async_research", "check_async_task"))
+    tools = [catalog[n] for n in cfg["tools"] if n not in gated]
 
     chain = build_chain(cfg["model_primary"], cfg["model_fallback"])
     retryable = [n for n in cfg["tools"] if n in _READONLY]
 
     middleware = [
+        # 计费上报放最外层（阶段7）：看到的就是 fallback 之后"实际应答模型"的 usage；fail-open 不影响主链
+        make_billing_middleware(),
         make_model_resilience(chain, preset_name),
         make_registry_filter(cfg["tools"]),
         ToolRetryMiddleware(max_retries=1, tools=retryable),
@@ -141,7 +151,8 @@ def build_agent(preset_name: str):
         model=chain[0],
         tools=tools,
         middleware=middleware,
-        system_prompt=prompt_for(preset_name),
+        # 自定义 YAML preset 没有自己的 PROMPTS 条目，行为提示词继承 base（_prompt_base 由加载器写入）
+        system_prompt=prompt_for(cfg.get("_prompt_base") or preset_name),
         # 会话 state 扩展：异步任务台账 + 大结果转存区（随 checkpoint 持久化、活过上下文压缩）
         state_schema=WorkbenchState,
     )
@@ -149,9 +160,25 @@ def build_agent(preset_name: str):
 
 # ---- 四个 graph 入口（langgraph.json 指向这里）----
 # 前台三 preset：会话级切换 = platform 换 assistant_id；后台 deep_research：由异步任务工具启动。
+# 自定义 YAML 若走"覆盖模式"（name=已有 preset），下面四行装配时读到的已是合并后的 PRESETS，无需额外处理。
 opsintel = build_agent("opsintel")
 research = build_agent("research")
 audit = build_agent("audit")
 deep_research = build_agent("deep_research")
+
+# ---- 自定义 YAML preset 装配（阶段 7 / G7）----
+# "新增模式"的自定义 preset 也在这里装配成模块级 graph 属性：
+#   之后在 engine/langgraph.json 的 graphs 里加一行 "<name>": "./app/agent_factory.py:<name>"
+#   并重启 engine，即可像标准 preset 一样被会话调用（公开 dev 的 graph 注册表是静态的，热注册属部署形态能力）。
+# 单个自定义 preset 装配失败只跳过它自己（打 WARNING），四个标准 graph 必须可用——运营配置不拖死主链路。
+import logging as _logging  # noqa: E402  (模块级装配段专用，避免与文件头 import 顺序纠缠)
+
+for _name in CUSTOM_LOADED:
+    if _name in ("opsintel", "research", "audit", "deep_research"):
+        continue  # 覆盖模式：标准 graph 已按合并后的 PRESETS 装配
+    try:
+        globals()[_name] = build_agent(_name)
+    except Exception as _exc:  # noqa: BLE001  (加载期兜底：坏配置跳过而非崩掉 engine 启动)
+        _logging.getLogger(__name__).warning("自定义 preset %s 装配失败，跳过：%s", _name, _exc)
 
 __all__ = ["build_agent", "opsintel", "research", "audit", "deep_research", "preset_names"]

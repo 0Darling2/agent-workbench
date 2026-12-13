@@ -51,7 +51,7 @@
 - 启动一律走脚本（绕中文路径/GBK/非管理员坑，wiki/01），且都以**常驻后台 job** 跑（job 结束会整树回收子进程）：
   `scripts/run-postgres.ps1`（:5432 非服务）、`scripts/run-engine.ps1`（:2024）、`scripts/run-platform.ps1`（:8080）。
 - checkpoint 形态（用户裁决 m00876）：公开 dev 服务器只落 `engine/.langgraph_api/*.pckl`（重启可恢复）；
-  PG 落库属部署形态（阶段 7 装 Docker 再验）。G1 断言 3 = 重启恢复：
+  PG 落库属部署形态（阶段 7 已由 `scripts/pg_checkpoint_demo.py` 独立演示，无需 Docker）。G1 断言 3 = 重启恢复：
   `scripts/g1-check.ps1` → 重启 engine → `scripts/g1-recovery.ps1`。graph 禁自绑 checkpointer（langgraph-api 拒绝）。
 - GitHub：gh CLI 已装；每更新 commit+push；仓库先私有、阶段 7 包装后转公开（用户裁决 m00445）。
 
@@ -113,3 +113,26 @@
 - 故障注入状态是**进程内**的：harness 必须用 HTTP 打开服务端开关并走真实对话验证，
   不能在本进程 `set_fault` 后直接调工具（会假失败/假成功）。
 - G6 验收：`scripts/run-g6.ps1`（6 断言，含"解析真正下载到的字节"确认产物非空壳）。
+
+## 9. 阶段7 约定（计费 / 管理端 / 测试 / 包装）
+
+- 计费链路：engine `app/middleware/billing.py`（模型链**最外层**，fallback 后记实际应答模型）→
+  `POST /api/billing/usage`（X-Contract-Version:1）→ platform `BillingService`（单价现查
+  `billing_model_price`，**全整数微元账**，未知模型 0 价）→ `billing_usage` append-only。
+  fail-open：上报失败不阻断对话；**流式必须 `stream_usage=True`** 否则 usage=None（探针实证）。
+- 管理端：Vue3 vendored（`platform/src/main/resources/static/admin/`，npmmirror 拉的
+  vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 六页；
+  dev 形态**无鉴权**，别当生产面板用。
+- 自定义 preset：`engine/presets_custom/*.yaml`（base 继承深拷贝 / KNOWN_KEYS+KNOWN_TOOLS 白名单 /
+  坏文件跳过不崩 engine）；**新增 preset 需 `langgraph.json` graphs 加行 + 重启**（公开 dev
+  graph 注册是静态的，热注册属部署形态）。
+- 测试约定：`engine/tests/`（pytest，`pythonpath=["."]` 配在 pyproject）+ `platform/src/test/`（JUnit5，
+  starter-test 已在 pom）。单测优先打**沉默故障**（判分器/计费提取/digest/切片器——不炸但歪的模块）。
+  `conftest.py` 用 importlib 按文件加载被测模块，绕开包 __init__ 副作用（app.rag 导入会建 Chroma）。
+- checkpoint 两形态并存不互改：dev=`.langgraph_api/*.pckl`（裁决 m00876）；部署形态证据=
+  `scripts/pg_checkpoint_demo.py`（PostgresSaver 独立库演示写→新连接恢复），**不要**把 dev 服务器指向 PG。
+- 消融/实验脚本放 `scripts/`（入库），一次性探针放 `var/`（gitignore，验毕删）。
+- g1-check 断言 2 已从桩 marker 改为**真值 331**（E4 起 lookup_inventory 退役）；改评测口径时同步改验收脚本。
+- G7 交付物：`docs/G7-一页数字表.md`（数字唯一出处，改动需带 eval/reports 落盘证据）、
+  `docs/演示脚本.md`（6 镜头+故障注入加映）、`docs/JD对照表.md`（未做的配件如实标注）。
+- 仓库转公开是**用户动作**（裁决 m00445）：`gh repo edit --visibility public`，agent 不自行执行。

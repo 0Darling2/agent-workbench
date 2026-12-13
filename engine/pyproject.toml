@@ -25,7 +25,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["langgraph-cli[inmem]>=0.2.0"]   # langgraph dev 本地服务器
+dev = [
+    "langgraph-cli[inmem]>=0.2.0",
+    "pytest>=9.2.0",
+]   # langgraph dev 本地服务器
 
 [tool.uv]
 # 与 教材同款国内镜像，避免拉包慢
@@ -34,3 +37,9 @@ index-url = "https://mirrors.aliyun.com/pypi/simple/"
 [[tool.uv.index]]
 url = "https://pypi.org/simple"
 default = true
+
+[tool.pytest.ini_options]
+# pythonpath=".": tests/ 里的 `from app...` 才能找到 engine 根下的 app 包
+# （pytest 默认只把 tests/ 目录加进 sys.path，见 G7 首跑 ModuleNotFoundError）
+testpaths = ["tests"]
+pythonpath = ["."]

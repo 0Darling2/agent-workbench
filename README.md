@@ -79,6 +79,7 @@ sequenceDiagram
 | G4 | 双侧容错 + 故障注入 | 10/10 断言：DB_DOWN 成功率 1.00→0.00、熔断 OPEN、快速失败 P95 仍 115ms；主模型故障时自动换 qwen-flash **成功率仍 1.00** |
 | G5 | 多智能体 + 记忆 + 上下文工程：4 个配置级 preset、2 同步子代理 + 1 异步研究 graph、跨会话记忆、offload/清理/摘要三档预算、skills 渐进披露 | 15/15 断言 + 重启后记忆 1/1；异步跑着前台 4.7s 不卡；preset 工具面 19/18/11 且记忆不串 |
 | G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
+| G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端六页、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 4 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
 
 评测三原则：**程序判分**（不靠 LLM 裁判）、**数据冻结**（业务库与评测集带 SHA256 冻结哈希，标准答案独立 SQL 复算）、**线上同路**（评测走真实 agent 对话链，不为跑分改 prompt）。评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 
@@ -89,15 +90,15 @@ sequenceDiagram
 | platform | Java 17 · Spring Boot 3.5 · Spring AI 1.1.8（MCP Server, streamable HTTP）· Resilience4j 2.2 · JdbcTemplate · PostgreSQL 16 |
 | engine | Python 3.13 · LangGraph 1.2 / langchain 1.5 · langchain-mcp-adapters · Chroma（嵌入式向量）· bm25s + jieba · 百炼 text-embedding-v3 / gte-rerank-v2 · openpyxl / reportlab（沙箱内生成 Excel/PDF） |
 | 模型 | 百炼 qwen-plus（主）→ qwen-flash（fallback）；DeepSeek 跨平台末跳已就绪待 key |
-| 评测 | 自研程序判分器 + 线上同路 runner，run/case 落 platform 库（append-only） |
+| 评测 | 自研程序判分器 + 线上同路 runner，run/case 落 platform 库（append-only）；单测 pytest（engine/tests）+ JUnit5（platform/src/test） |
 | 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI |
 
 ## 仓库结构
 
 ```
 agent-workbench/
-├─ platform/          Java 平台后端（controller / service / gate / registry / eval）
-├─ engine/            Python Agent 引擎（app/agent_factory.py 四 graph；app/rag、app/mcp、app/middleware、app/subagents、app/sandbox、app/deliverables）
+├─ platform/          Java 平台后端（controller / service / gate / registry / eval / billing；src/test JUnit；static/admin Vue3 管理端）
+├─ engine/            Python Agent 引擎（app/agent_factory.py 四 graph；app/rag、app/mcp、app/middleware、app/subagents、app/sandbox、app/deliverables；tests/ pytest；presets_custom/ YAML 自定义 preset）
 ├─ eval/              判分器 scorer.py + 线上同路 runner + 报告
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
@@ -134,10 +135,21 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 
 对话入口：`POST /api/chat`（SSE），如 `{"message":"华东仓 SKU-001 现在库存多少件？","userId":"u_ops_alice"}`。
 
+管理端：`http://127.0.0.1:8080/admin/`（Vue3 六页：决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入；dev 形态无鉴权）。
+
+```powershell
+# 4) 测试与实验
+cd engine; uv run pytest                      # 30 用例（判分器/计费提取/YAML preset/切片器）
+cd ..; cd platform; mvn -q test               # 4 用例（审批 digest 纯函数）
+python scripts/pg_checkpoint_demo.py          # PG checkpoint 落库演示（部署形态证据，不碰 dev）
+python scripts/ablation_rrf_vs_dense.py       # RRF vs 纯 dense 消融（18 道 cite 题）
+scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验收
+```
+
 ## 路线进度（门禁制，不按日期）
 
-- ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错 · ✔ G5 多智能体+记忆+上下文工程 · ✔ G6 沙箱交付
-- ▶ 阶段 7：部署与包装（Docker 化、PG checkpoint 落库演示、可观测/计费、前端与演示脚本、公开投递版）
+- ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错 · ✔ G5 多智能体+记忆+上下文工程 · ✔ G6 沙箱交付 · ✔ G7 可观测+包装
+- 剩余为用户侧动作：按 [docs/演示脚本.md](docs/演示脚本.md) 录制 3 分钟 demo 视频；确认后仓库转公开。
 
 ## 文档索引
 
@@ -154,6 +166,10 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 | [docs/wiki/08-resilience.md](docs/wiki/08-resilience.md) | 双侧容错与故障注入（G4） |
 | [docs/wiki/09-multiagent-memory.md](docs/wiki/09-multiagent-memory.md) | 多智能体 / preset 切换 / 记忆 / 上下文预算（G5） |
 | [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
+| [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
+| [docs/G7-一页数字表.md](docs/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
+| [docs/演示脚本.md](docs/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
+| [docs/JD对照表.md](docs/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
 | [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：19 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
 | [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
 | [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |

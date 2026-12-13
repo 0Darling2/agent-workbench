@@ -1,0 +1,24 @@
+# 示例：自定义 YAML preset（阶段 7 / G7，"registry 深化"的运营配置入口）。
+#
+# 这份文件演示"新增模式"：base 继承一个标准 preset，再覆盖想改的键。
+# 加载时机：engine 启动 import presets.py 时扫描本目录（坏文件跳过并打 WARNING，不拖死标准 graph）。
+#
+# 两种用法：
+# 1) 覆盖已有 preset：name 写 audit/opsintel/research，给出的键覆盖原配置（重启即生效）。
+# 2) 新增 preset（本例）：name 写新名字 + base 写继承源；要能被会话调用，还需在
+#    engine/langgraph.json 的 graphs 里加一行：
+#      "ops_lite": "./app/agent_factory.py:ops_lite"
+#    然后重启 engine（scripts/run-engine.ps1）。公开 dev 的 graph 注册表是静态的，
+#    热注册属部署形态（LangGraph Platform）能力——本项目不假装支持（诚实边界）。
+#
+# 合法键：name/base/label/description/tools/model_primary/model_fallback/skills/memory/
+#         allow_task/allow_async/budget/background（多余键=写错，整文件跳过，防手滑静默失效）。
+
+name: ops_lite
+base: opsintel                     # 继承运营分析 preset 的全部工具面与预算
+label: 轻量运营分析（YAML 自定义示例）
+description: 示例自定义 preset：工具面与 opsintel 相同，模型换轻量档省钱；演示"扔一份 YAML 就多一个 preset"。
+model_primary: qwen-flash          # 主档换轻量（省钱档）
+model_fallback: qwen-plus          # 兜底反而升档：轻量档故障时回到主力档
+budget:
+  sum_tokens: 40000                # 预算做浅合并：只写想改的阈值，其余继承 base

@@ -10,7 +10,9 @@
   直接读 values 才是"可解释"的硬证据，而不是靠模型自述。
 为什么全异步：httpx.AsyncClient.stream 是异步上下文管理器（首跑用同步 with 炸
   TypeError: '_AsyncGeneratorContextManager' object does not support the context manager protocol）。
-用法：uv run --project engine python scripts/g5_flow.py [all|memory]
+  5 replan 的 L2 审批链端到端（m07906 批办补）：首报待审批入台账 → 人工批准 → 带单号重试核销通行证；
+    外加 gate 接口非对象 args 返结构化 DENIED（类型校验同批补）。
+用法：uv run --project engine python scripts/g5_flow.py [all|memory|replan]
 """
 from __future__ import annotations
 
@@ -252,16 +254,72 @@ async def assertion4_context(client: httpx.AsyncClient) -> None:
            f"消息数={len(msgs)} 摘要标记命中={summary_hit} 生效阈值sum_messages={sum_messages}")
 
 
+async def assertion5_replan(client: httpx.AsyncClient) -> None:
+    """断言5（m07906 批办补）：replan 的 L2 审批链端到端 + gate 接口参数类型校验。
+
+    5a 模型发起 replan → 台账产生 pending 单（此刻不执行任何写）；
+    5b 人工批准后带单号重试 → 平台内部取证验签核销 → 台账 used（token 永不进模型上下文）；
+    5c gate 接口 args 传非 JSON 对象 → 结构化 DENIED（m07906 补的类型校验，不再 500 抛栈）。
+    为什么单号从台账取而不从回答文本取：模型可能转述走样，台账才是权威存储；
+    为什么重试时 new_plan 要逐字喂给模型：通行证绑参数摘要，改写即等同篡改（G3 设计的机制），
+    所以 harness 从台账 payload 里取出原文喂回去，保证断言测的是审批链而不是模型复述能力。
+    """
+    tid, text, _ = await chat(client,
+        "请启动一项后台深度研究：统计华北仓 2026-12-05 滞销排行前三 SKU 的库存件数。"
+        "用 start_async_research 启动，把 task_id 告诉我即可，不要等结果。")
+    m = UUID_RE.search(text or "")
+    if not m:
+        record("5a 前置：拿到 task_id", False, f"回答里没有 task_id：{(text or '')[:160]}")
+        return
+    task_id = m.group(0)
+
+    _, ptext, _ = await chat(client,
+        f"请把后台任务 {task_id} 的计划改成：改为统计华东仓滞销排行前五 SKU 的件数。"
+        "请调用 replan 工具修改正在运行的计划。", thread=tid)
+    rows = (await client.get(f"{PLATFORM}/api/decisions", timeout=30)).json()
+    pending = [r for r in rows if r.get("tool_name") == "replan" and r.get("status") == "pending"]
+    ok_a = bool(pending) and any(k in (ptext or "") for k in ("审批", "待审批", "单号", "APPROVAL"))
+    record("5a replan 首报待审批并入台账", ok_a,
+           f"pending 单数={len(pending)} 回答={(ptext or '')[:140]}")
+    if not pending:
+        return
+    row = pending[0]
+    did = row["decision_id"]
+    # payload 形状兼容两种：{"tool_name":..,"args":{..}} 或直接 args（取不到原文则 5b 如实失败）
+    pay = json.loads(row.get("payload") or "{}") or {}
+    args = pay.get("args") if isinstance(pay.get("args"), dict) else pay
+    new_plan = args.get("new_plan", "")
+
+    await client.post(f"{PLATFORM}/api/decisions/{did}/approve",
+                      json={"decided_by": "u_admin"}, timeout=30)
+    _, rtext, _ = await chat(client,
+        f"审批已批准（单号 {did}）。请重试 replan：task_id={task_id}，"
+        f"new_plan 逐字为：{new_plan!r}，并带上 decision_id={did}。", thread=tid)
+    rows2 = (await client.get(f"{PLATFORM}/api/decisions", timeout=30)).json()
+    mine = [r for r in rows2 if r["decision_id"] == did]
+    ok_b = any(r.get("status") == "used" for r in mine) and "APPROVAL_REQUIRED" not in (rtext or "")
+    record("5b 批准后重试成功且通行证核销", ok_b,
+           f"台账状态={[r.get('status') for r in mine]} 回答={(rtext or '')[:140]}")
+
+    bad = (await client.post(f"{PLATFORM}/api/decisions/gate",
+                             json={"tool_name": "replan", "args": "not-a-map"}, timeout=30)).json()
+    ok_c = bad.get("status") == "DENIED" and "JSON 对象" in str(bad.get("message"))
+    record("5c gate 非对象 args 返结构化 DENIED", ok_c, f"返回={bad}")
+
+
 async def main() -> None:
     part = sys.argv[1] if len(sys.argv) > 1 else "all"
     async with httpx.AsyncClient(timeout=300) as client:
         if part == "memory":
             await assertion2_memory(client, read_only=True)
+        elif part == "replan":
+            await assertion5_replan(client)
         else:
             await assertion1_async(client)
             await assertion2_memory(client)
             await assertion3_preset(client)
             await assertion4_context(client)
+            await assertion5_replan(client)
     passed = sum(1 for r in RESULTS if r["passed"])
     print(f"\nG5 {part}: {passed}/{len(RESULTS)} PASS", flush=True)
     out = os.path.join("eval", "reports", f"g5-{part}-{time.strftime('%Y%m%d-%H%M%S')}.json")

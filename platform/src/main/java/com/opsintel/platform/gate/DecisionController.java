@@ -72,8 +72,15 @@ public class DecisionController {
         if (toolName.isBlank()) {
             return Map.of("status", "ERROR", "message", "tool_name 不能为空");
         }
+        // 参数类型校验（m07906 批办）：args 必须是 JSON 对象。传字符串/数组时旧代码在 try 块外强转
+        // 直接 500 抛栈，错误信息还会误导成"闸门不可达"；现在结构化 DENIED——fail-CLOSED 且可读。
+        Object rawArgs = body.getOrDefault("args", Map.of());
+        if (!(rawArgs instanceof Map<?, ?>)) {
+            return Map.of("status", "DENIED",
+                    "message", "args 必须是 JSON 对象，实际收到: " + rawArgs.getClass().getSimpleName());
+        }
         @SuppressWarnings("unchecked")
-        Map<String, Object> args = (Map<String, Object>) body.getOrDefault("args", Map.of());
+        Map<String, Object> args = (Map<String, Object>) rawArgs;
         if (decisionId == null || String.valueOf(decisionId).isBlank()) {
             return approval.requestApproval(toolName, args, requestedBy);
         }

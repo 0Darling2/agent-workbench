@@ -67,8 +67,8 @@ PRESETS: dict[str, dict] = {
         "model_fallback": os.environ.get("MODEL_FALLBACK", "qwen-flash"),
         "skills": ["ops-analysis"],
         "memory": "opsintel",          # 记忆域末段：agent_rules 主键 (user_id, preset) 的 preset 段
-        "allow_task": True,            # 允许派发同步子代理
-        "allow_async": True,           # 允许启动异步深研
+        "allow_task": True,            # 允许派发同步子代理（m07906 起由 agent_factory 强制过滤，不再只是声明）
+        "allow_async": True,           # 允许启动异步深研（同上：工厂按此剥工具，杜绝双事实来源漂移）
         "budget": _BUDGET_MAIN,
     },
     # ② 深研：多文档/多仓比较与报告写作，可启动异步任务、replan 走 L2；不直接改业务（无 create_ticket）
@@ -119,6 +119,14 @@ PRESETS: dict[str, dict] = {
 
 DEFAULT_PRESET = "opsintel"
 
+# ---- 自定义 YAML preset 合并（阶段 7 / G7，路线 md:94 registry 深化）----
+# engine/presets_custom/*.yaml 在 import 时合并进 PRESETS：覆盖模式改已有 preset 配置，
+# 新增模式带 base 继承。坏文件跳过并打 WARNING（一份写坏的运营配置不该拖死标准 graph）。
+# 必须放在 PRESETS 定义之后（合并目标要先存在）。
+from app.custom_presets import apply_custom_presets  # noqa: E402
+
+CUSTOM_LOADED = apply_custom_presets(PRESETS)
+
 
 def get_preset(name: str | None) -> dict:
     """取 preset 配置；未知/空名字回落默认（平台传错不至于崩 run）。"""
@@ -147,6 +155,9 @@ def describe_presets() -> list[dict]:
             "background": bool(v.get("background")),
             # 预算也对外公开：验收/前端要能看见"当前生效阈值"，而不是猜环境变量（单一事实来源）
             "budget": v.get("budget"),
+            # 阶段7：自定义 YAML preset 标记（管理端 preset 卡片可见来源文件）
+            "custom": bool(v.get("_custom")),
+            "customFile": v.get("_custom_file", ""),
         }
         for k, v in PRESETS.items()
     ]

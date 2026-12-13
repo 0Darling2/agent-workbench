@@ -1,0 +1,22 @@
+{
+  "part": "replan",
+  "passed": 3,
+  "total": 3,
+  "results": [
+    {
+      "name": "5a replan 首报待审批并入台账",
+      "passed": true,
+      "detail": "pending 单数=1 回答=研究计划修改已提交，审批单号为：`cc29035e-ca06-4821-856a-fa7da6a949c7`。  \n请完成人工批准后，告知我即可；我将使用该 decision_id 与原参数重试 replan 操作。  \n在批准前，当前任务（task_id=`01a26ed0-6"
+    },
+    {
+      "name": "5b 批准后重试成功且通行证核销",
+      "passed": true,
+      "detail": "台账状态=['used'] 回答=研究计划已成功更新，新任务运行中（run_id=`01a26ed0-9cdd-74d6-bd0b-f503ca215d01`），原 run 已终止。  \n请稍后使用 `check_async_task(task_id=\"01a26ed0-6070-7714-849c-afeef3"
+    },
+    {
+      "name": "5c gate 非对象 args 返结构化 DENIED",
+      "passed": true,
+      "detail": "返回={'status': 'DENIED', 'message': 'args 必须是 JSON 对象，实际收到: String'}"
+    }
+  ]
+}

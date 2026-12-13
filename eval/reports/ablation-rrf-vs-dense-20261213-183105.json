@@ -1,0 +1,426 @@
+{
+ "summary": {
+  "cases": 18,
+  "rrf_hit_at_5": 1.0,
+  "dense_hit_at_5": 1.0,
+  "delta": 0.0,
+  "rerank_degraded": 0,
+  "ts": "20261213-183105"
+ },
+ "rows": [
+  {
+   "id": "EV-0058",
+   "query": "库存口径第1号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-001"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0059",
+   "query": "库存口径第1号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-001"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0060",
+   "query": "库存口径第2号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-002"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0061",
+   "query": "库存口径第2号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-002"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0062",
+   "query": "库存口径第3号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-003"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0063",
+   "query": "库存口径第3号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-003"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0064",
+   "query": "库存口径第4号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-004"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0065",
+   "query": "库存口径第4号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-004"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005"
+   ]
+  },
+  {
+   "id": "EV-0066",
+   "query": "库存口径第5号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-005"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0067",
+   "query": "库存口径第5号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-005"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-003",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0068",
+   "query": "库存口径第6号细则中，库存周转天数超过多少天判定为周转异常？",
+   "want": [
+    "DOC-006"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0069",
+   "query": "库存口径第6号细则中，安全库存水位为多少件？",
+   "want": [
+    "DOC-006"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ],
+   "dense_docs": [
+    "DOC-001",
+    "DOC-002",
+    "DOC-004",
+    "DOC-005",
+    "DOC-006"
+   ]
+  },
+  {
+   "id": "EV-0070",
+   "query": "华东仓作业制度第1号中，华东仓盘点周期为每多少天一次？",
+   "want": [
+    "DOC-007"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ]
+  },
+  {
+   "id": "EV-0071",
+   "query": "华东仓作业制度第1号中，拣货时效要求多少分钟内完成？",
+   "want": [
+    "DOC-007"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ]
+  },
+  {
+   "id": "EV-0072",
+   "query": "华南仓作业制度第2号中，华南仓盘点周期为每多少天一次？",
+   "want": [
+    "DOC-008"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-011",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-011",
+    "DOC-012"
+   ]
+  },
+  {
+   "id": "EV-0073",
+   "query": "华南仓作业制度第2号中，拣货时效要求多少分钟内完成？",
+   "want": [
+    "DOC-008"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-011",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-011",
+    "DOC-012"
+   ]
+  },
+  {
+   "id": "EV-0074",
+   "query": "华北仓作业制度第3号中，华北仓盘点周期为每多少天一次？",
+   "want": [
+    "DOC-009"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ]
+  },
+  {
+   "id": "EV-0075",
+   "query": "华北仓作业制度第3号中，拣货时效要求多少分钟内完成？",
+   "want": [
+    "DOC-009"
+   ],
+   "rrf_hit": true,
+   "dense_hit": true,
+   "rrf_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ],
+   "dense_docs": [
+    "DOC-007",
+    "DOC-008",
+    "DOC-009",
+    "DOC-010",
+    "DOC-012"
+   ]
+  }
+ ]
+}

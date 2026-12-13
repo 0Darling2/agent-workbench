@@ -59,12 +59,14 @@ def status() -> dict:
 
 def _client(model_name: str, base: str | None = None, key: str | None = None) -> ChatOpenAI:
     """建一个模型客户端。temperature=0 评测可复现；timeout=30 防慢调用拖死；
-    max_retries=0 关掉客户端自带重试（由本中间件统一管，避免双重试）。"""
+    max_retries=0 关掉客户端自带重试（由本中间件统一管，避免双重试）。
+    stream_usage=True（阶段7 计费）：langgraph-api 走流式路径，不开这个开关
+    聚合后的 AIMessage.usage_metadata 恒为 None（探针实测），计费中间件就一笔账都记不到。"""
     return ChatOpenAI(
         model=model_name,
         base_url=base or os.environ["OPENAI_BASE_URL"],
         api_key=key or os.environ["OPENAI_API_KEY"],
-        temperature=0, timeout=30, max_retries=0,
+        temperature=0, timeout=30, max_retries=0, stream_usage=True,
     )
 
 

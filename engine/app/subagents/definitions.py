@@ -25,6 +25,7 @@ from langchain.agents.middleware import (
 )
 
 from app import tools as t
+from app.middleware.billing import make_billing_middleware
 from app.middleware.model_resilience import build_chain, make_model_resilience
 from app.middleware.tool_filter import make_registry_filter
 
@@ -58,6 +59,7 @@ def _build(name: str, tools: list, tool_names: list[str], prompt: str,
         os.environ.get("MODEL_FALLBACK", "qwen-flash"),
     )
     middleware = [
+        make_billing_middleware(),  # 阶段7 计费：子代理花的钱也记到父 thread_id 头上（configurable 透传）
         make_model_resilience(chain, f"subagent:{name}"),
         make_registry_filter(tool_names),
         ToolRetryMiddleware(max_retries=1, tools=tool_names),   # 子代理工具全只读，可安全重试
