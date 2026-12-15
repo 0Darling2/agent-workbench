@@ -465,6 +465,7 @@
   </div>
 </div>
 <script src="vue.global.prod.js"></script>
-<script src="app.js"></script>
+<!-- 带版本号防浏览器启发式缓存旧 JS（m09577 白屏根因：新模板+旧 app.js 渲染报错清空容器） -->
+<script src="app.js?v=20261215b"></script>
 </body>
 </html>

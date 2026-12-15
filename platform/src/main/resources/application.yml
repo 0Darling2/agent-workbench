@@ -23,6 +23,13 @@ spring:
     multipart:
       max-file-size: 5MB      # 制度文档上传上限：md/txt 语料远小于此，防误传大文件打爆内存
       max-request-size: 6MB
+  # dev 形态静态资源禁浏览器启发式缓存（m09577 白屏教训：新 html+旧 app.js 渲染报错清空容器）；
+  # 生产应改哈希文件名+长缓存，这里 no-store 保证每次刷新都拿最新前端。
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-store: true
 engine:
   base-url: http://127.0.0.1:2024   # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器
 # 阶段3：审批通行证 HMAC 密钥与有效期。
