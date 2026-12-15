@@ -123,3 +123,27 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 
 复用要点：遇到"功能已启用但组件不工作"，按 **账目(dism) → 实物(Test-Path/Get-Service) →
 开关(bcdedit) → 挂起队列(pending.xml/sfc 拒跑)** 四层查；每层都有独立验证命令，别跳层猜。
+
+## 9. Docker 在本项目的定位 + 上手演练（2026-12-15 实测）
+
+**四个用途**：① 别人/换机一条命令复现环境（`docker compose up -d` 起 PG+Redis，不用装 Windows 版）；
+② 部署形态体验（生产里 langgraph-api 镜像+PG checkpoint 的形态；本项目 dev 不依赖）；
+③ 零安装试用任意软件（容器删掉系统零残留，镜像缓存留 F:\Docker 秒起）；
+④ 面试叙事（"开发期为什么不用 Docker"=当时机器没有+dev 形态裁决 m00876；沙箱不声称容器级隔离 AGENTS §8）。
+**不用它做**：日常三服务（PG=Windows 服务、platform/engine=后台 job）、沙箱隔离（进程级七条）、
+生产镜像构建（未做，§7 边界）。
+
+**演练实录**（安全端口 5433，不碰本机 5432 服务）：
+`docker run -d --name pg-demo -p 5433:5432 -e POSTGRES_PASSWORD=opsintel postgres:16`
+→ 本机 psql 连 5433 应答 `PostgreSQL 16.16 (Debian …)`（Linux 内核里的 PG）；
+`docker exec pg-demo hostname` = 容器 ID `be33221bd33a`、`pg_database` 仅 3 个（空库，与本机双库对照）；
+本机 5432 服务 `tool_registry=10` 不受影响 → `docker rm -f pg-demo` 删除，系统零残留，
+镜像缓存保留（postgres:16 667MB / hello-world 25.9kB，在 F:\Docker vhdx）。
+踩坑：PS5.1 把中文 SQL 字面量按 GBK 传给 psql 报 `invalid byte sequence for encoding "UTF8"`→演练 SQL 全 ASCII。
+
+**compose 使用注意**：docker-compose.yml 映射 5432/6379，与本机 PG 服务/Redis 服务**端口冲突**；
+要体验先管理员 `net stop postgresql-x64-16`（Redis 服务同名停），`docker compose up -d` 玩完
+`docker compose down` 再 `net start` 回来。数据在容器卷里，down 默认不删卷（`-v` 才删）。
+
+**命令小抄**：`docker ps`/`ps -a` 看在跑/看全部；`images` 看缓存；`run -d --name X -p 外:内 -e 键=值 镜像`
+起容器；`exec X cmd` 进容器执行；`logs X` 看日志；`rm -f X` 删容器；`compose up -d/down` 一套起/收。
