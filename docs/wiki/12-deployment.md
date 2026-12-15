@@ -113,6 +113,11 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 4. **拉镜像失败是另一件事**：`registry-1.docker.io` 直连超时 + 代理软件重启后没开（7897 未监听）。
    解：开代理软件 + Docker Desktop → Settings → Resources → Proxies → Manual proxy
    `http://127.0.0.1:7897`。Docker 本体运行不需要代理。
+   实测补充（2026-12-15 17:09）：代理软件开着时会写 Windows 系统代理
+   （HKCU Internet Settings `ProxyEnable=1`、`ProxyServer=127.0.0.1:7897`），
+   Docker Desktop 代理页默认 **System proxy** 就直接吃到了，**无需切 Manual**；
+   `docker run --rm hello-world` 一次拉通（amd64）。即：只有"代理软件没开"或
+   "它不写系统代理"两种情况才需要 Manual 兜底。
 5. **连带效应**：同一次挂起修复落地把 `postgresql-x64-16` 服务注册也修复了 → PG 改服务化承载
    （wiki/01 §9）。一次系统修复同时改变两个"当时实测"的环境事实。
 
