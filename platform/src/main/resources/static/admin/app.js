@@ -12,6 +12,18 @@
  */
 const { createApp } = Vue;
 
+// 工具名中文化（m09518：实际用户不懂英文）：代码标识仍展示在 <code> 里备查，旁边给中文别名
+const TOOL_ZH = {
+  search_docs: '制度检索', query_value: '库存查值', query_trend: '库存走势', query_rank: '周转排行',
+  query_share: '库存占比', query_compare: '两仓对比', query_default: '安全库存', query_turnover: '周转天数',
+  create_ticket: '创建工单', get_ticket: '工单查询', list_tickets: '工单列表',
+  task: '派发子代理', start_async_research: '启动后台深研', check_async_task: '查深研进度',
+  save_rule: '记住规则', list_rules: '查看规则', read_large_result: '取回长结果', read_skill: '加载技能',
+  replan: '修改计划', build_report: '生成报告', publish_artifact: '发布交付物',
+};
+// 故障注入模式中文化（枚举值保留在 select 的 value 里，接口不变）
+const FAULT_ZH = { NONE: '正常', DB_DOWN: '业务库不可用', SLOW: '慢查询' };
+
 createApp({
   data() {
     return {
@@ -35,6 +47,8 @@ createApp({
       evalRuns: [],
       // 交互态：toast 队列 / 通行证模态 / 确认框（confirmState.resolve 由按钮回填）
       toasts: [], tokenModal: null, confirmState: null,
+      // name → 中文 label 映射（m09518：前端少露英文；启动时拉一次，各页翻译用）
+      presetMap: {},
     };
   },
 
@@ -197,7 +211,15 @@ createApp({
     async loadPresets() {
       const d = await this.j('/api/presets');
       this.presets = d.presets || d || [];   // platform 透传 engine 的 {"presets":[...]} 包装
+      // 顺手刷新 name→中文 label 映射（计费/会话等页翻译用）
+      this.presetMap = Object.fromEntries(this.presets.map(p => [p.name, p.label || p.name]));
     },
+    /** 工具中文别名（无映射就原样返回，不硬猜）。 */
+    toolZh(n) { return TOOL_ZH[n] || ''; },
+    /** preset 中文 label（映射没加载完时回落英文标识，不显示空）。 */
+    presetLabel(n) { return this.presetMap[n] || n; },
+    /** 故障注入模式中文。 */
+    faultModeZh(m) { return FAULT_ZH[m] || m; },
 
     // ---- ⑤ 交付物 ----
     async loadArtifacts() {
@@ -266,6 +288,11 @@ createApp({
 
   mounted() {
     this.loadTab();
+    // 启动先拉一次 preset 映射：计费/总览等页的 preset 列要显示中文 label（m09518）；失败不吵
+    this.j('/api/presets').then(d => {
+      const list = d.presets || d || [];
+      this.presetMap = Object.fromEntries(list.map(p => [p.name, p.label || p.name]));
+    }).catch(() => {});
     // 待批是时效性数据（通行证 600s 过期）→ 总览/台账页 15s 静默刷新；失败不吵（toast 只报一次会刷屏，静默吞）
     setInterval(() => {
       if (this.tab === 'overview') this.loadOverview().catch(() => {});

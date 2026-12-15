@@ -236,6 +236,18 @@ const $ = id => document.getElementById(id);
 const state = { user: localStorage.getItem('opsintel_user') || 'u_ops_alice', preset: 'opsintel', threadId: null, streaming: false };
 let lastTool = '';
 let lastAiText = '';   // 本轮 ai 终稿文本（检测 APPROVAL_REQUIRED 用）
+// 工具名中文化（m09518：前端少露英文）：代码标识保留在括号/tooltip 里，展示给人看的是中文
+const TOOL_ZH = {
+  search_docs: '制度检索', query_value: '库存查值', query_trend: '库存走势', query_rank: '周转排行',
+  query_share: '库存占比', query_compare: '两仓对比', query_default: '安全库存', query_turnover: '周转天数',
+  create_ticket: '创建工单', get_ticket: '工单查询', list_tickets: '工单列表',
+  task: '派发子代理', start_async_research: '启动后台深研', check_async_task: '查深研进度',
+  save_rule: '记住规则', list_rules: '查看规则', read_large_result: '取回长结果', read_skill: '加载技能',
+  replan: '修改计划', build_report: '生成报告', publish_artifact: '发布交付物',
+};
+const zhTool = n => TOOL_ZH[n] ? `${TOOL_ZH[n]}（${n}）` : n;
+// 交付物状态中文化（英文枚举保留在 class 里做配色）
+const ART_STATUS_ZH = { published: '已发布', received: '待发布审批', rejected: '已拒绝' };
 
 function toast(msg, kind) {
   const d = document.createElement('div');
@@ -284,16 +296,19 @@ async function loadPresets() {
   try {
     const data = await jget('/api/presets');
     const list = (data.presets || data).filter(p => p.name !== 'deep_research');  // 后台深研不给人直接聊
+    // 展示用中文名（label），英文标识放括号里备查（m09518：实际用户不懂英文）
+    PRESET_LABEL = Object.fromEntries(list.map(p => [p.name, p.label || p.name]));
     $('preset').innerHTML = list.map(p =>
-      `<option value="${p.name}">${p.name} · ${(p.tools || []).length} 工具</option>`).join('');
+      `<option value="${p.name}">${p.label || p.name}（${p.name}）· ${(p.tools || []).length} 工具</option>`).join('');
     $('preset').value = state.preset;
   } catch (e) { toast('preset 列表加载失败：' + e.message, 'err'); }
 }
+let PRESET_LABEL = {};   // name → 中文 label（会话历史列也用它翻译）
 $('preset').onchange = () => {
   state.preset = $('preset').value;
   state.threadId = localStorage.getItem(threadKey());
   showTid();
-  toast('已切换 agent：' + state.preset + '（会话按身份+agent 分别记忆）');
+  toast('已切换 agent：' + (PRESET_LABEL[state.preset] || state.preset) + '（会话按身份+agent 分别记忆）');
 };
 
 // ---------- 对话 ----------
@@ -341,7 +356,7 @@ function applyEvent(ev, data, aiBubble) {
     const tc = m.tool_call_chunks || m.tool_calls;
     if (tc && tc.length && tc[0].name && tc[0].name !== lastTool) {
       lastTool = tc[0].name;
-      addMsg('sys', '🔧 调用工具 ' + lastTool + ' …');
+      addMsg('sys', '🔧 调用工具 ' + zhTool(lastTool) + ' …');
     }
     if (typeof m.content === 'string' && (m.content || aiBubble)) {
       if (!aiBubble) aiBubble = addMsg('ai', '');
@@ -471,7 +486,7 @@ async function loadArts() {
           <td>${String(r.title).replace(/</g, '&lt;')}</td>
           <td class="mono">${r.kind}</td>
           <td>${fmtBytes(r.bytes)}</td>
-          <td><span class="st ${r.status}">${r.status}</span></td>
+          <td><span class="st ${r.status}">${ART_STATUS_ZH[r.status] || r.status}</span></td>
           <td class="mono">${r.created_by}</td>
           <td>${fmtTime(r.created_at)}</td>
           <td>${r.status === 'published'
@@ -501,7 +516,7 @@ async function loadSess() {
           return `<tr>
             <td class="mono">${String(r.thread_id).slice(0, 13)}…</td>
             <td>${meta.user_id || '—'}</td>
-            <td>${meta.preset || '—'}</td>
+            <td>${PRESET_LABEL[meta.preset] || meta.preset || '—'}</td>
             <td>${fmtTime(r.created_at)}</td>
             <td><button class="ghost" onclick="openThread('${r.thread_id}')">打开</button></td>
           </tr>`;

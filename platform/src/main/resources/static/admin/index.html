@@ -216,7 +216,7 @@
             <tr><th>时间</th><th>工具</th><th>申请人</th><th>参数</th><th style="width:170px">操作</th></tr>
             <tr v-for="d in pendingDecisions" :key="d.decision_id">
               <td class="mut">{{ rel(d.created_at) }}</td>
-              <td><code>{{ d.tool_name }}</code></td>
+              <td><code>{{ d.tool_name }}</code><br><span class="mut">{{ toolZh(d.tool_name) }}</span></td>
               <td>{{ d.requested_by }}</td>
               <td class="mut" style="max-width:340px;word-break:break-all">{{ d.payload }}</td>
               <td>
@@ -236,7 +236,7 @@
             <tr v-for="u in usageRows.slice(0,6)" :key="u.id">
               <td class="mut">{{ rel(u.created_at) }}</td>
               <td class="mono mut">{{ (u.thread_id||'').slice(0,8) }}…</td>
-              <td>{{ u.preset }}</td><td><code>{{ u.model }}</code></td>
+              <td>{{ presetLabel(u.preset) }}</td><td><code>{{ u.model }}</code></td>
               <td>{{ u.input_tokens }}</td><td>{{ u.output_tokens }}</td><td>{{ yuan(u.cost_micros) }}</td>
             </tr>
           </table>
@@ -258,7 +258,7 @@
             <tr><th>时间</th><th>工具</th><th>级别</th><th>状态</th><th>申请人</th><th>裁决人</th><th>payload</th><th>操作</th></tr>
             <tr v-for="d in decisions" :key="d.decision_id" :class="{'pending-row': d.status==='pending'}">
               <td class="mut">{{ rel(d.created_at) }}<br><span class="mono" style="font-size:10.5px">{{ short(d.created_at) }}</span></td>
-              <td><code>{{ d.tool_name }}</code></td>
+              <td><code>{{ d.tool_name }}</code><br><span class="mut">{{ toolZh(d.tool_name) }}</span></td>
               <td><span class="badge" :class="d.level==='L2'?'b-wait':'b-mut'">{{ d.level }}</span></td>
               <td><span class="badge" :class="statusClass(d.status)">{{ statusText(d.status) }}</span></td>
               <td>{{ d.requested_by }}</td>
@@ -290,7 +290,7 @@
           <table>
             <tr><th>工具</th><th>版本</th><th>级别</th><th>说明</th><th>状态</th><th style="width:90px">操作</th></tr>
             <tr v-for="r in registry" :key="r.tool_name">
-              <td><code>{{ r.tool_name }}</code></td>
+              <td><code>{{ r.tool_name }}</code><br><span class="mut">{{ toolZh(r.tool_name) }}</span></td>
               <td>{{ r.version }}</td>
               <td><span class="badge" :class="r.required_level==='L2'?'b-wait':'b-mut'">{{ r.required_level }}</span></td>
               <td class="mut">{{ r.description }}</td>
@@ -327,7 +327,7 @@
             <table style="flex:1;min-width:280px">
               <tr><th>preset</th><th>调用</th><th>成本</th></tr>
               <tr v-for="p in billing.perPreset" :key="p.preset">
-                <td><code>{{ p.preset }}</code></td><td>{{ p.calls }}</td><td>{{ yuan(p.cost_micros) }}</td>
+                <td>{{ presetLabel(p.preset) }} <span class="mono mut">（{{ p.preset }}）</span></td><td>{{ p.calls }}</td><td>{{ yuan(p.cost_micros) }}</td>
               </tr>
             </table>
           </div>
@@ -339,7 +339,7 @@
             <tr v-for="u in usageRows" :key="u.id">
               <td>{{ u.id }}</td><td class="mut">{{ rel(u.created_at) }}</td>
               <td class="mono mut">{{ (u.thread_id||'').slice(0,8) }}…</td>
-              <td>{{ u.preset }}</td><td><code>{{ u.model }}</code></td>
+              <td>{{ presetLabel(u.preset) }}</td><td><code>{{ u.model }}</code></td>
               <td>{{ u.input_tokens }}</td><td>{{ u.output_tokens }}</td><td>{{ yuan(u.cost_micros) }}</td>
             </tr>
             <tr v-if="!usageRows.length"><td colspan="8"><div class="empty"><span class="big">🧾</span>暂无流水</div></td></tr>
@@ -353,8 +353,9 @@
           <h2>Agent Presets（{{ presets.length }} 个）</h2>
           <div class="desc">切换 = 会话级：聊天请求带 preset → engine assistant_id；模型 override 走 configurable.model（L1）。单一事实来源在 engine，platform 代理。</div>
           <div class="preset-card" v-for="p in presets" :key="p.name">
-            <h3>🤖 {{ p.name }} <span class="mut" style="font-weight:400">（{{ p.label }}）</span>
-              <span class="badge b-mut" v-if="p.background">后台 graph · 不可会话切换</span></h3>
+            <h3>🤖 {{ p.label }} <span class="mut mono" style="font-weight:400">（{{ p.name }}）</span>
+              <span class="badge b-mut" v-if="p.background">后台 graph · 不可会话切换</span>
+              <span class="badge b-acc" v-if="p.custom">YAML 自定义</span></h3>
             <div class="mut">{{ p.description }}</div>
             <div class="meta">模型：{{ p.modelPrimary }} → 兜底 {{ p.modelFallback }} ｜ skills：{{ (p.skills||[]).join('、')||'无' }} ｜ 记忆域：{{ p.memoryNamespace || '不挂' }} ｜ task：{{ p.allowTask ? '可' : '禁' }} ｜ 异步：{{ p.allowAsync ? '可' : '禁' }}</div>
             <div class="meta">工具（{{ (p.tools||[]).length }}）：</div>
@@ -412,7 +413,7 @@
             <div class="kpi"><div class="v">{{ fault.failureRate }}%</div><div class="k">失败率</div></div>
             <div class="kpi"><div class="v">{{ fault.slowCallRate }}%</div><div class="k">慢调用率</div></div>
             <div class="kpi" :class="fault.faultMode!=='NONE' ? 'alert' : ''">
-              <div class="v">{{ fault.faultMode }} / {{ fault.slowMs }}ms</div><div class="k">当前注入模式</div></div>
+              <div class="v">{{ faultModeZh(fault.faultMode) }}</div><div class="k">当前注入模式（{{ fault.faultMode }} / {{ fault.slowMs }}ms）</div></div>
           </div>
         </div>
         <div class="card">
