@@ -94,3 +94,27 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 - 没构建 engine/platform 的生产镜像（无 Dockerfile；langgraph-api 镜像属 `langgraph build` 产物，留待真部署时做）。
 - 没有 CI/CD、多副本、负载均衡、监控告警。
 - 管理端 `/admin/` dev 形态**无鉴权**，生产必须加认证再暴露。
+
+## 8. Docker/WSL2 安装排障链（2026-12-15 实测，全程证据在案）
+
+症状起点：Docker Desktop 首启报 "Virtual Machine Platform is not enabled"。排查链（每步都有实测证据）：
+
+1. **功能账目 vs 实物**：`dism /online /get-featureinfo` 两功能均"已启用"，但
+   `Test-Path C:\Windows\System32\vmcompute.exe` = False、`Get-Service vmcompute` 不存在
+   → DISM 的"已启用"是**账目状态**，载荷没落盘不能信它，验文件才算数。
+2. **hypervisor 开关**：`bcdedit /enum "{current}"`（PowerShell 里花括号必须加引号；裸写
+   `current` 报"指定的项类型无效"）无 `hypervisorlaunchtype` 行 → `bcdedit /set hypervisorlaunchtype auto`
+   + 重启；`Win32_ComputerSystem.HypervisorPresent` False→True 证实生效。
+   （启用 VMP 功能**不会**自动写这一行，DISM 路径的已知行为。）
+3. **真凶=挂起修复队列**：`sfc /scannow` 首跑拒跑："有一个系统修复处于挂起状态，需要重新启动才能
+   完成该修复" → 之前每轮 enable/disable 攒的挂起队列一直堵在后面，新载荷全被顶住不落盘。
+   重启让它落地（`C:\Windows\WinSxS\pending.xml` 消失）→ **vmcompute.exe 与服务同时到位**，
+   `wsl --status` 虚拟化报错消失，Docker Engine running。
+4. **拉镜像失败是另一件事**：`registry-1.docker.io` 直连超时 + 代理软件重启后没开（7897 未监听）。
+   解：开代理软件 + Docker Desktop → Settings → Resources → Proxies → Manual proxy
+   `http://127.0.0.1:7897`。Docker 本体运行不需要代理。
+5. **连带效应**：同一次挂起修复落地把 `postgresql-x64-16` 服务注册也修复了 → PG 改服务化承载
+   （wiki/01 §9）。一次系统修复同时改变两个"当时实测"的环境事实。
+
+复用要点：遇到"功能已启用但组件不工作"，按 **账目(dism) → 实物(Test-Path/Get-Service) →
+开关(bcdedit) → 挂起队列(pending.xml/sfc 拒跑)** 四层查；每层都有独立验证命令，别跳层猜。

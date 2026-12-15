@@ -59,6 +59,7 @@
 - 绕法：`scripts/run-postgres.ps1` = pg_ctl start -w 后 `Wait-Process -Name postgres` 阻塞常驻；
   以**后台 job** 跑它，job 活着 = 数据库活着。engine/platform 同理都是常驻后台 job。
 - 重启机器后顺序：run-postgres → run-engine → run-platform（Redis 是 Windows 服务自启）。
+- **2026-12-15 更新**：PG 已改由 Windows 服务承载（见 §9），本节"常驻 job 守 PG"退为备用手段。
 
 ## 8. langgraph dev 自动重载死循环 + 孤儿进程占端口（阶段 2 首跑 500 的环境根因）
 - 现象：engine 日志每 10s 一条 "N changes detected"→Reloading；HTTP 请求打在重载间隙的旧字节码上
@@ -71,3 +72,16 @@
   排查：`Get-NetTCPConnection -LocalPort 2024` 全状态 + `Get-Process python*` 对 StartTime/Path 杀孤儿。
 - 连带坑 2：异常退出遗留 `.langgraph_checkpoint.N.pckl.tmp`，下次 shutdown `shutil.move` 必炸
   `FileExistsError [WinError 183]`；重启前清 `engine/.langgraph_api/*.tmp`。
+
+## 9. PG 的 Windows 服务"失而复得"与双主人冲突（2026-12-15）
+- 旧结论（§4/§7）："SCM 无服务，只能用户态 pg_ctl + 常驻 job 守"。2026-12-15 重启后发现
+  **服务 `postgresql-x64-16` 存在且 Automatic**：开机自启占了 5432（data/log 16:41 日志为证），
+  `run-postgres.ps1` 撞车上报 `could not start server`（bind 失败）；服务随后又变 Stopped 且
+  系统事件日志无任何停止记录（死因不明，如实记）。
+- 裁决：服务当**唯一主人**（开机自启、不怕重启收割；今天所有事故的起点正是常驻 job 被重启杀掉）；
+  `run-postgres.ps1` 降级为"服务不在时的备用手段"。起停：`net start postgresql-x64-16` /
+  `net stop postgresql-x64-16`；状态：`Get-Service postgresql-x64-16`。
+  数据目录/口令不变：F:\devtools\PostgreSQL\16\data、postgres/opsintel。
+- 服务为何"失而复得"：同日的 sfc/挂起修复队列落地时把服务注册一并修复（见 wiki/12 §8 排障链）。
+- 教训：**环境事实会被系统修复改变**。AGENTS/wiki 里"当时实测"的结论在经历大系统变动
+  （重启/修复/安装）后要重新核验，别把快照当永恒；核验成本只要一条 `Get-Service`。
