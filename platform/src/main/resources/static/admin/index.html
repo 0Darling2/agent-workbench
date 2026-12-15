@@ -32,8 +32,11 @@
     * { box-sizing:border-box; margin:0; padding:0; }
     body {
       background:var(--bg); color:var(--fg); font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;
-      display:grid; grid-template-columns:224px 1fr; min-height:100vh;
     }
+    /* 两栏网格必须挂在 #app 上：body 的唯一网格子项是 #app 壳，aside/.wrap 在它里面一层，
+       挂 body 上会把整个应用挤进 224px 第一列（m09644 布局错位根因）。
+       #toasts/模态是 position:fixed 脱流，不会占网格位。 */
+    #app { display:grid; grid-template-columns:224px 1fr; min-height:100vh; }
     /* ---------- 侧边栏 ---------- */
     aside {
       background:linear-gradient(180deg,var(--side1),var(--side2)); color:#cbd5e1;
@@ -466,6 +469,6 @@
 </div>
 <script src="vue.global.prod.js"></script>
 <!-- 带版本号防浏览器启发式缓存旧 JS（m09577 白屏根因：新模板+旧 app.js 渲染报错清空容器） -->
-<script src="app.js?v=20261215b"></script>
+<script src="app.js?v=20261215c"></script>
 </body>
 </html>
