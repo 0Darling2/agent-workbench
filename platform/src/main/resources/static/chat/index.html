@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<!--
+  用户端聊天页（2026-12-15 用户裁决 m09287："用户端也做网页吧，不然别人怎么用"）。
+  职责：给"来问业务的人"一张脸——流式对话 + 身份切换 + preset 切换 + 会话续聊。
+  为什么单文件零构建：与 admin 同哲学（AGENTS §9 vendored 无构建链）；本页连 Vue 都不需要，
+    原生 JS 足够，少一个依赖就少一个故障面；静态资源由 Spring Boot 从 classpath 直伺服（同源零 CORS）。
+  后端契约：POST /api/chat（SSE，首事件 event:thread 带会话 id，见 ChatController.java:53-55）；
+    GET /api/presets（preset 列表权威源在 engine，经 platform 代理）；
+    GET /api/threads/{id}/history（流结束后兜底取终答，结构同 G1 断言 3 的数据源）。
+  隔离演示：身份下拉=u_ops_alice/u_wh_bob/u_fin_carol，越权问题换身份即见空结果（E4 认证注入的前端入口）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsIntel · 运营调研工作台</title>
+<style>
+  /* 极简样式：够看清角色分区即可，不做美化（面试信号在链路不在这） */
+  body { font-family: "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+  header { background: #1f2d3d; color: #fff; padding: 10px 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header b { font-size: 16px; margin-right: 6px; }
+  header select, header button { padding: 4px 8px; border-radius: 4px; border: 1px solid #556; background: #2c3e50; color: #fff; }
+  #tid { font-size: 12px; color: #9fb3c8; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  #log { background: #fff; border: 1px solid #dde; border-radius: 8px; min-height: 55vh; max-height: 65vh; overflow-y: auto; padding: 12px; }
+  .msg { margin: 8px 0; padding: 8px 12px; border-radius: 8px; white-space: pre-wrap; line-height: 1.55; }
+  .user { background: #dcecff; margin-left: 12%; }
+  .ai { background: #eef7ee; margin-right: 12%; }
+  .sys { background: #f2f2f2; color: #666; font-size: 12px; text-align: center; border-radius: 4px; }
+  .err { background: #fde8e8; color: #a11; }
+  footer { max-width: 860px; margin: 10px auto; padding: 0 16px; display: flex; gap: 8px; }
+  #input { flex: 1; padding: 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 14px; }
+  #send { padding: 10px 22px; border: 0; border-radius: 6px; background: #2d7ff9; color: #fff; font-size: 14px; cursor: pointer; }
+  #send:disabled { background: #9ab; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<header>
+  <b>OpsIntel 用户端</b>
+  <!-- 身份=认证注入的前端入口：platform 把它放进 configurable.user_id，模型不得自报（E4 红线） -->
+  <label>身份 <select id="user">
+    <option value="u_ops_alice">alice·运营</option>
+    <option value="u_wh_bob">bob·仓库</option>
+    <option value="u_fin_carol">carol·财务</option>
+  </select></label>
+  <!-- preset=会话级 agent 切换（阶段5）：选项启动时从 /api/presets 拉，权威源在 engine -->
+  <label>Agent <select id="preset"></select></label>
+  <button id="new">新会话</button>
+  <span id="tid">会话：尚未创建</span>
+</header>
+<main><div id="log"></div></main>
+<footer>
+  <input id="input" placeholder="例：华东仓 SKU-001 现在库存多少件？（回车发送）">
+  <button id="send">发送</button>
+</footer>
+<script>
+// ---- 全局状态 ----
+// threadId 存 localStorage：刷新页面仍能续聊（checkpoint 以 thread_id 为键，G1 断言 3 的同款原理）
+let threadId = localStorage.getItem('opsintel_thread') || null;
+let streaming = false;
+const $ = id => document.getElementById(id);
+const log = $('log');
+
+function addMsg(cls, text) {           // 追加一条气泡；返回节点供流式追加
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+// ---- 启动时拉 preset 列表（经 platform 代理 engine 权威源） ----
+fetch('/api/presets').then(r => r.json()).then(data => {
+  const list = Array.isArray(data) ? data : (data.presets || []);
+  const sel = $('preset');
+  // describe_presets 每项含 name；兼容裸字符串
+  list.forEach(p => {
+    const name = typeof p === 'string' ? p : p.name;
+    if (!name || name === 'deep_research') return;   // 后台深研不给人直接聊（它只接异步派发）
+    const o = document.createElement('option');
+    o.value = name; o.textContent = name;
+    sel.appendChild(o);
+  });
+  if (!sel.options.length) ['opsintel', 'research', 'audit'].forEach(n => sel.add(new Option(n, n)));
+}).catch(() => { ['opsintel', 'research', 'audit'].forEach(n => $('preset').add(new Option(n, n))); });
+
+function showTid() { $('tid').textContent = '会话：' + (threadId ? threadId.slice(0, 8) + '…' : '尚未创建'); }
+showTid();
+
+$('new').onclick = () => { threadId = null; localStorage.removeItem('opsintel_thread'); log.innerHTML = ''; showTid(); };
+
+// ---- SSE 解析：按行状态机（event: 定类型，data: 攒内容，空行派发） ----
+// 为什么手写而不用 EventSource：EventSource 只支持 GET，/api/chat 是 POST（SSE 规范限制）
+function makeSseHandler(onEvent) {
+  let ev = '', dataBuf = [];
+  return function feed(line) {
+    if (line.startsWith('event:')) { ev = line.slice(6).trim(); return; }
+    if (line.startsWith('data:')) { dataBuf.push(line.slice(5).replace(/^ /, '')); return; }
+    if (line === '') { if (ev || dataBuf.length) onEvent(ev, dataBuf.join('\n')); ev = ''; dataBuf = []; }
+  };
+}
+
+// 处理一个完整 SSE 事件：thread 记 id；messages/* 取 ai 内容与工具痕迹
+// 实测事件名（var/chat_probe.mjs，langgraph 1.2.25）：thread / metadata /
+//   messages/metadata / messages/partial（**累计**全文，非增量）/ messages/complete（终稿）。
+let lastTool = '';                                  // 同一轮里工具名去重提示用
+function applyEvent(ev, data, aiBubble) {
+  if (ev === 'thread') {
+    threadId = data; localStorage.setItem('opsintel_thread', threadId); showTid();
+    return aiBubble;
+  }
+  if (!ev.startsWith('messages')) return aiBubble;
+  let arr; try { arr = JSON.parse(data); } catch (e) { return aiBubble; }
+  const m = Array.isArray(arr) ? arr[0] : arr;
+  if (!m || typeof m !== 'object') return aiBubble;
+  const t = m.type || '';
+  if (t === 'AIMessageChunk' || t === 'ai') {
+    const tc = m.tool_call_chunks || m.tool_calls;
+    if (tc && tc.length && tc[0].name && tc[0].name !== lastTool) {
+      lastTool = tc[0].name;
+      addMsg('sys', '🔧 调用工具 ' + lastTool + ' …');
+    }
+    if (typeof m.content === 'string' && (m.content || aiBubble)) {
+      if (!aiBubble) aiBubble = addMsg('ai', '');
+      // partial/complete 是累计全文→覆盖写；裸 messages（旧形态）才是增量→追加
+      if (ev === 'messages') aiBubble.textContent += m.content;
+      else aiBubble.textContent = m.content;
+      log.scrollTop = log.scrollHeight;
+    }
+  } else if (t === 'tool' && ev === 'messages/complete') {
+    const snippet = String(m.content || '').slice(0, 140);
+    addMsg('sys', '🧾 工具返回：' + snippet + (String(m.content || '').length > 140 ? '…' : ''));
+  }
+  return aiBubble;
+}
+
+// 流结束仍无 ai 正文时的兜底：读 history 取末条 ai（与 eval harness 同数据源）
+async function fallbackFromHistory() {
+  if (!threadId) return null;
+  try {
+    const h = await (await fetch('/api/threads/' + threadId + '/history')).json();
+    const snaps = Array.isArray(h) ? h : [];
+    for (const s of snaps) {
+      const msgs = s && s.values && s.values.messages;
+      if (!msgs) continue;
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const m = msgs[i], t = m.type || (m[1] && m[1].type) || '';
+        if (t === 'ai') {
+          const c = m.content !== undefined ? m.content : (m[1] && m[1].content);
+          return typeof c === 'string' ? c : JSON.stringify(c);
+        }
+      }
+    }
+  } catch (e) { /* 兜底失败不致命：页面已显示错误气泡 */ }
+  return null;
+}
+
+// ---- 发送一轮 ----
+async function send() {
+  const text = $('input').value.trim();
+  if (!text || streaming) return;
+  streaming = true; $('send').disabled = true; $('input').value = '';
+  lastTool = '';                                  // 新一轮工具提示去重清零
+  addMsg('user', text);
+  const aiBubbleHolder = { b: null };
+  const feed = makeSseHandler((ev, data) => { aiBubbleHolder.b = applyEvent(ev, data, aiBubbleHolder.b); });
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ threadId: threadId, message: text, userId: $('user').value, preset: $('preset').value })
+    });
+    if (!resp.ok) { addMsg('err', '请求失败 HTTP ' + resp.status); return; }
+    const reader = resp.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { feed(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+    }
+    feed('');                                   // 冲刷最后一个未以空行收尾的事件
+    if (!aiBubbleHolder.b) {                    // 全程没拿到增量 → history 兜底
+      const full = await fallbackFromHistory();
+      if (full) addMsg('ai', full);
+    }
+  } catch (e) {
+    addMsg('err', '连接异常：' + e.message);
+  } finally {
+    streaming = false; $('send').disabled = false;
+  }
+}
+$('send').onclick = send;
+$('input').onkeydown = e => { if (e.key === 'Enter') send(); };
+</script>
+</body>
+</html>

@@ -134,6 +134,8 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 ```
 
 对话入口：`POST /api/chat`（SSE），如 `{"message":"华东仓 SKU-001 现在库存多少件？","userId":"u_ops_alice"}`。
+用户端聊天页：`http://127.0.0.1:8080/chat/`（单文件零构建原生 JS，`static/chat/index.html`；身份/preset 下拉、
+续聊 localStorage、SSE 流式气泡；与评测同路走 `/api/chat`，裁决 m09287）。
 
 管理端：`http://127.0.0.1:8080/admin/`（Vue3 六页：决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入；dev 形态无鉴权）。
 

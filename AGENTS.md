@@ -126,6 +126,11 @@
 - 管理端：Vue3 vendored（`platform/src/main/resources/static/admin/`，npmmirror 拉的
   vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 六页；
   dev 形态**无鉴权**，别当生产面板用。
+- 用户端聊天页（裁决 m09287）：`platform/src/main/resources/static/chat/index.html` 单文件零构建，
+  `http://127.0.0.1:8080/chat/`（`config/WebConfig.java` 重定向 /admin 与 /chat 到各自 index.html，
+  Boot 3 不自动补尾斜杠）；与评测同路 POST /api/chat 读 SSE。**SSE 事件名实测**（langgraph 1.2.25）：
+  `thread` / `metadata` / `messages/metadata` / `messages/partial`（**累计全文，覆盖写**）/
+  `messages/complete`（终稿）——不是裸 `messages` 增量，追加会重复字。
 - 自定义 preset：`engine/presets_custom/*.yaml`（base 继承深拷贝 / KNOWN_KEYS+KNOWN_TOOLS 白名单 /
   坏文件跳过不崩 engine）；**新增 preset 需 `langgraph.json` graphs 加行 + 重启**（公开 dev
   graph 注册是静态的，热注册属部署形态）。
