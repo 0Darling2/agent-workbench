@@ -78,7 +78,12 @@
   .tid { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
          border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
   /* 聊天 */
-  #log { display: flex; flex-direction: column; gap: 10px; min-height: 320px; max-height: 56vh; overflow-y: auto; padding: 4px 2px; }
+  /* #stage 是对话区的固定高度外框：高度只由它决定（56vh，矮屏兜底 320px），
+     发送前(hero 空态)/发送后/流式增长三种状态卡片尺寸恒定——修"点发送后对话框大小会变"：
+     旧版 #log 用 min-height:320/max-height:56vh 随内容弹性伸缩，叠加 hero 收起必然跳高度。
+     现在 #log 在 #stage 内部 100% 高滚动，hero 改绝对定位浮层，显隐不再撑改布局。 */
+  #stage { position: relative; height: 56vh; min-height: 320px; }
+  #log { display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-y: auto; padding: 4px 2px; }
   .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; white-space: normal; word-break: break-word; }
   .msg.user { align-self: flex-end; background: linear-gradient(135deg, #2b4a8f, #3d3f8f); border-bottom-right-radius: 4px; }
   .msg.ai { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
@@ -104,8 +109,9 @@
   .empty { color: var(--muted); text-align: center; padding: 26px 0; font-size: 13px; }
   .empty .big { font-size: 30px; display: block; margin-bottom: 6px; opacity: .5; }
   .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  /* 新手引导（对话页空态）：三步说明 + 可点击的示例问题 chips（点了填进输入框，可改再发） */
-  #hero { text-align: center; padding: 26px 10px 18px; }
+  /* 新手引导（对话页空态）：三步说明 + 可点击的示例问题 chips（点了填进输入框，可改再发）。
+     绝对定位浮在 #stage 上：syncHero 显隐它时不占流式布局，卡片高度不随发送跳变。 */
+  #hero { position: absolute; inset: 0; overflow-y: auto; text-align: center; padding: 26px 10px 18px; }
   #hero .big { font-size: 38px; }
   #hero h3 { font-size: 16px; margin: 8px 0 4px; }
   #hero p { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
@@ -168,19 +174,23 @@
         <button class="ghost" id="newchat">＋ 新会话</button>
         <span class="tid" id="tid">未开始</span>
       </div>
-      <!-- 新手引导：只在对话区为空时显示（发消息后自动隐藏） -->
-      <div id="hero">
-        <div class="big">👋</div>
-        <h3>你好，我是 OpsIntel 运营助手</h3>
-        <p>我能查库存和周转数据、引用制度文档作答、按流程建工单（需审批）、生成 Excel/PDF 报告。</p>
-        <div class="steps">
-          <div class="step"><b>① 选身份和 agent</b>左侧切身份（数据权限不同）；上方可切 agent（运营/深研/审计）。</div>
-          <div class="step"><b>② 直接提问</b>点下面的示例问题，或自己输入。工具调用过程全程可见。</div>
-          <div class="step"><b>③ 写操作走审批</b>建工单/发布报告会返回"待审批+单号"，管理员批准后再来一次即生效。</div>
+      <!-- #stage：固定高度对话区外框（见 CSS 注释）——hero 浮层与 #log 同占一格，
+           谁显示谁占满，卡片总高恒定，发送前后不再跳尺寸 -->
+      <div id="stage">
+        <!-- 新手引导：只在对话区为空时显示（发消息后自动隐藏） -->
+        <div id="hero">
+          <div class="big">👋</div>
+          <h3>你好，我是 OpsIntel 运营助手</h3>
+          <p>我能查库存和周转数据、引用制度文档作答、按流程建工单（需审批）、生成 Excel/PDF 报告。</p>
+          <div class="steps">
+            <div class="step"><b>① 选身份和 agent</b>左侧切身份（数据权限不同）；上方可切 agent（运营/深研/审计）。</div>
+            <div class="step"><b>② 直接提问</b>点下面的示例问题，或自己输入。工具调用过程全程可见。</div>
+            <div class="step"><b>③ 写操作走审批</b>建工单/发布报告会返回"待审批+单号"，管理员批准后再来一次即生效。</div>
+          </div>
+          <div id="chips"></div>
         </div>
-        <div id="chips"></div>
+        <div id="log"></div>
       </div>
-      <div id="log"></div>
       <div id="composer">
         <input id="input" placeholder="例：华东仓 SKU-001 现在库存多少件？（Enter 发送）">
         <button class="btn" id="send">发送</button>
