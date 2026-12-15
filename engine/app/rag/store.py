@@ -58,6 +58,18 @@ def load_bm25() -> tuple[bm25s.BM25, list[dict]]:
     return index, chunks
 
 
+def list_documents(user_id: str) -> list[dict]:
+    """门户「我的文档」页签数据源（裁决 m09369）：列某用户名下全部文档及 chunk 数。
+    隔离沿用 user 腿（裁决 m02936 两元）：where 只按 user_id 过滤，别人文档不出现。
+    出参：[{document_id, chunks}]，按 document_id 排序便于界面稳定。"""
+    res = get_collection().get(where={"user_id": user_id}, include=["metadatas"])
+    counts: dict[str, int] = {}
+    for meta in res.get("metadatas") or []:
+        did = str(meta.get("document_id", "?"))
+        counts[did] = counts.get(did, 0) + 1
+    return [{"document_id": k, "chunks": v} for k, v in sorted(counts.items())]
+
+
 def allowed_chunk_ids(user_id: str,
                       document_ids: list[str] | None = None) -> set[str]:
     """隔离过滤（E4 修订：user + document 两元，去 thread 腿，用户裁决 m02936）。

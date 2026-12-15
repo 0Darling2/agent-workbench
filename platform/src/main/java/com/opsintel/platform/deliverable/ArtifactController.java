@@ -107,4 +107,16 @@ public class ArtifactController {
             return ResponseEntity.status(404).body(Map.of("status", "NOT_FOUND", "message", e.getMessage()));
         }
     }
+
+    /**
+     * 人用取下载令牌（门户「交付物」页签，裁决 m09369）：返回 {download_url}，浏览器新开页签即下载。
+     * 为什么安全边界没变：令牌本身不含权限，download() 仍校验「status=published + 签名 + 未过期 +
+     *   落盘 sha256 复算」四道闸；dev 门户本就无鉴权（AGENTS §9），此端点只是把"发布那一刻返回链接"
+     *   变成"随时可取链接"，未发布产物拿到令牌也下载不了（download 拒）。
+     */
+    @PostMapping("/{id}/download-token")
+    public Map<String, Object> downloadToken(@PathVariable String id) {
+        String token = artifacts.issueDownloadToken(id);
+        return Map.of("download_url", "/api/artifacts/" + id + "/download?token=" + token);
+    }
 }

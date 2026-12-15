@@ -23,8 +23,11 @@ public class WebConfig implements WebMvcConfigurer {
         // 带斜杠与不带斜杠两种输入都接住（Boot 3 默认不再自动补尾斜杠匹配）
         registry.addRedirectViewController("/admin/", "/admin/index.html");
         registry.addRedirectViewController("/admin", "/admin/index.html");
-        // 用户端聊天页同款处理（2026-12-15 新增 static/chat/）
-        registry.addRedirectViewController("/chat/", "/chat/index.html");
-        registry.addRedirectViewController("/chat", "/chat/index.html");
+        // 用户端工作台（裁决 m09369 四页签门户，2026-12-15 由单聊天页升级；static/portal/）
+        registry.addRedirectViewController("/portal/", "/portal/index.html");
+        registry.addRedirectViewController("/portal", "/portal/index.html");
+        // 旧地址 /chat 继续可用：重定向到门户，收藏过旧链接的人不迷路
+        registry.addRedirectViewController("/chat/", "/portal/index.html");
+        registry.addRedirectViewController("/chat", "/portal/index.html");
     }
 }

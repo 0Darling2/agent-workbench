@@ -1,13 +1,20 @@
 <!DOCTYPE html>
 <!--
-  OpsIntel 管理端（阶段 7 / G7，用户裁决 m07906：管理端用 Vue）。
-  职责：给人用的六个管理面——决策台账（L2 审批）、工具注册表（启停）、计费（一页数字表的实时腿）、
-        Preset 一览、交付物、故障注入（G4 演示开关）+ 评测 run 历史。
+  OpsIntel 管理端（阶段 7 / G7，用户裁决 m07906：管理端用 Vue；m09435：人性化翻新 v2）。
+  职责：给人用的管理面——总览（一眼看健康）/ 决策台账（L2 审批）/ 工具注册表（启停）/
+        计费（单任务成本实时腿）/ Preset 一览 / 交付物（含下载）/ 故障注入 + 评测 run。
+  v2 翻新要点（为什么）：
+    - 新增「总览」页：管理员打开第一眼 = 待办数 + 六个 KPI + 待批快捷操作，不用挨个 tab 点；
+    - 危险操作（拒绝/停用/故障注入）先弹确认框，防手滑（人门语义更完整）；
+    - 通知从顶部横幅改为右下 toast，成功/失败颜色区分，不打断视线；
+    - 决策台账 15s 自动静默刷新（待批是时效性数据）；导航徽标常显 pending 数；
+    - 通行证查看改模态框 + 一键复制（原来是挤在横幅里的一行长字符串）；
+    - 时间显示加"相对时间"（3 分钟前），比裸时间戳更快建立直觉。
   为什么是"静态页 + Vue 3 全局构建"而不是 npm 工程：
     - 管理端只有查询/按钮，无路由无状态管理库需求，Vue 3 单文件 CDN 构建零编译即可上线；
-    - vue.global.prod.js 已 vendored 到本目录（npmmirror 下载，157924 字节），离线可开，不依赖外网；
-    - 由 platform 自身 :8080 静态目录伺服（src/main/resources/static），与 API 同源，天然无 CORS。
-  访问：http://127.0.0.1:8080/admin/index.html
+    - vue.global.prod.js 已 vendored 到本目录（npmmirror 下载），离线可开，不依赖外网；
+    - 由 platform 自身 :8080 静态目录伺服，与 API 同源，天然无 CORS。
+  访问：http://127.0.0.1:8080/admin/
 -->
 <html lang="zh-CN">
 <head>
@@ -15,237 +22,446 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OpsIntel 管理端</title>
   <style>
-    /* 极简样式：管理端重信息密度不重美观；深浅对比保证表格可读 */
-    :root { --bd:#d9dee5; --fg:#1f2937; --mut:#6b7280; --acc:#2563eb; --ok:#059669; --bad:#dc2626; --bg:#f5f7fa; }
-    * { box-sizing: border-box; }
-    body { margin:0; font-family:"Segoe UI","Microsoft YaHei",sans-serif; color:var(--fg); background:var(--bg); font-size:14px; }
-    header { background:#111827; color:#fff; padding:10px 20px; display:flex; align-items:center; gap:16px; }
-    header h1 { font-size:16px; margin:0; font-weight:600; }
-    header .sub { color:#9ca3af; font-size:12px; }
-    nav { display:flex; gap:4px; padding:10px 20px 0; background:#fff; border-bottom:1px solid var(--bd); flex-wrap:wrap; }
-    nav button { border:1px solid var(--bd); border-bottom:none; background:#eef1f5; padding:7px 14px; cursor:pointer; border-radius:6px 6px 0 0; font-size:13px; }
-    nav button.on { background:#fff; color:var(--acc); font-weight:600; border-color:var(--acc); }
-    main { padding:16px 20px 40px; }
-    .card { background:#fff; border:1px solid var(--bd); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
-    .card h2 { font-size:14px; margin:0 0 10px; color:var(--acc); }
+    /* ---------- 设计语言与用户门户同款：深色侧栏 + 卡片 + 圆角 + 徽章 ---------- */
+    :root {
+      --bg:#f4f6fa; --card:#fff; --line:#e3e8f0; --fg:#1e293b; --muted:#64748b;
+      --acc:#2563eb; --acc-soft:#eff4ff; --ok:#059669; --ok-soft:#e7f6ef;
+      --warn:#b45309; --warn-soft:#fdf3e0; --bad:#dc2626; --bad-soft:#fdecec;
+      --side1:#111a2e; --side2:#0d1526; --mono:"Cascadia Code",Consolas,monospace;
+    }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body {
+      background:var(--bg); color:var(--fg); font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;
+      display:grid; grid-template-columns:224px 1fr; min-height:100vh;
+    }
+    /* ---------- 侧边栏 ---------- */
+    aside {
+      background:linear-gradient(180deg,var(--side1),var(--side2)); color:#cbd5e1;
+      padding:20px 12px; display:flex; flex-direction:column; gap:16px; position:sticky; top:0; height:100vh;
+    }
+    .brand { display:flex; gap:10px; align-items:center; padding:2px 8px; color:#fff; }
+    .brand .logo {
+      width:34px; height:34px; border-radius:10px; flex:none;
+      background:linear-gradient(135deg,#3b82f6,#8b5cf6); display:grid; place-items:center; font-size:17px;
+    }
+    .brand b { font-size:14.5px; display:block; }
+    .brand span { color:#8494ad; font-size:11px; display:block; }
+    nav { display:flex; flex-direction:column; gap:3px; }
+    nav button {
+      text-align:left; background:none; border:1px solid transparent; color:#94a3b8;
+      padding:9px 11px; border-radius:9px; cursor:pointer; font:inherit; display:flex; gap:9px; align-items:center; width:100%;
+    }
+    nav button:hover { background:#1c2942; color:#e2e8f0; }
+    nav button.on { background:#1c2942; border-color:#2b3d5e; color:#fff; font-weight:600; }
+    nav .ico { width:19px; text-align:center; }
+    nav .pill {
+      margin-left:auto; background:#dc2626; color:#fff; border-radius:999px;
+      font-size:10.5px; font-weight:700; padding:1px 7px; min-width:19px; text-align:center;
+    }
+    .side-foot { margin-top:auto; font-size:11px; color:#71829c; padding:8px; line-height:1.8; }
+    .side-foot a { color:#8ab4ff; text-decoration:none; }
+    .side-foot a:hover { text-decoration:underline; }
+    /* ---------- 主区 ---------- */
+    .wrap { padding:0; min-width:0; }
+    header {
+      background:var(--card); border-bottom:1px solid var(--line);
+      padding:16px 26px; display:flex; align-items:center; gap:14px; position:sticky; top:0; z-index:5;
+    }
+    header h1 { font-size:17px; font-weight:700; }
+    header .sub { color:var(--muted); font-size:12px; }
+    header .spacer { margin-left:auto; }
+    main { padding:20px 26px 60px; max-width:1200px; }
+    .card {
+      background:var(--card); border:1px solid var(--line); border-radius:14px;
+      padding:16px 18px; margin-bottom:16px; box-shadow:0 1px 2px rgba(16,24,40,.04);
+    }
+    .card h2 { font-size:14px; margin-bottom:4px; display:flex; align-items:center; gap:8px; }
+    .card .desc { color:var(--muted); font-size:12px; margin-bottom:12px; }
+    /* KPI */
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:12px; margin-bottom:16px; }
+    .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; box-shadow:0 1px 2px rgba(16,24,40,.04); }
+    .kpi .v { font-size:24px; font-weight:800; letter-spacing:-.5px; }
+    .kpi .k { font-size:12px; color:var(--muted); margin-top:2px; }
+    .kpi.alert .v { color:var(--bad); }
+    .kpi.good .v { color:var(--ok); }
+    .kpi.acc .v { color:var(--acc); }
+    /* 表格 */
     table { border-collapse:collapse; width:100%; font-size:13px; }
-    th,td { border:1px solid var(--bd); padding:5px 8px; text-align:left; vertical-align:top; }
-    th { background:#f0f3f7; white-space:nowrap; }
-    tr:hover td { background:#f8fafc; }
-    button.act { border:1px solid var(--acc); background:#fff; color:var(--acc); border-radius:5px; padding:3px 10px; cursor:pointer; font-size:12px; margin-right:6px; }
-    button.act.danger { border-color:var(--bad); color:var(--bad); }
+    th { text-align:left; color:var(--muted); font-size:11.5px; font-weight:600; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    td { padding:8px 10px; border-bottom:1px solid #eef1f6; vertical-align:top; }
+    tr:last-child td { border-bottom:0; }
+    tr:hover td { background:#f8fafd; }
+    tr.pending-row td { background:#fffbeb; }
+    tr.pending-row:hover td { background:#fef3c7; }
+    code { background:#f1f5f9; border:1px solid #e2e8f0; padding:1px 6px; border-radius:5px; font-family:var(--mono); font-size:12px; }
+    .mut { color:var(--muted); font-size:12px; }
+    .mono { font-family:var(--mono); font-size:12px; }
+    /* 徽章 */
+    .badge { display:inline-flex; align-items:center; gap:5px; padding:2px 10px; border-radius:999px; font-size:11.5px; font-weight:600; }
+    .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .b-ok { background:var(--ok-soft); color:var(--ok); }
+    .b-bad { background:var(--bad-soft); color:var(--bad); }
+    .b-wait { background:var(--warn-soft); color:var(--warn); }
+    .b-mut { background:#f1f5f9; color:var(--muted); }
+    .b-acc { background:var(--acc-soft); color:var(--acc); }
+    /* 按钮 */
+    button.act {
+      border:1px solid var(--acc); background:#fff; color:var(--acc); border-radius:8px;
+      padding:4px 13px; cursor:pointer; font:inherit; font-size:12.5px; font-weight:600;
+    }
     button.act:hover { background:var(--acc); color:#fff; }
+    button.act.danger { border-color:var(--bad); color:var(--bad); }
     button.act.danger:hover { background:var(--bad); color:#fff; }
-    .mut { color:var(--mut); font-size:12px; }
-    .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; border:1px solid; }
-    .b-ok { color:var(--ok); border-color:var(--ok); }
-    .b-bad { color:var(--bad); border-color:var(--bad); }
-    .b-wait { color:#b45309; border-color:#b45309; }
-    .b-mut { color:var(--mut); border-color:var(--mut); }
-    .err { background:#fef2f2; border:1px solid #fecaca; color:var(--bad); padding:8px 12px; border-radius:6px; margin-bottom:12px; }
-    .note { background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; padding:8px 12px; border-radius:6px; margin-bottom:12px; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
-    .kpi { border:1px solid var(--bd); border-radius:8px; padding:10px 12px; background:#fff; }
-    .kpi .v { font-size:20px; font-weight:700; color:var(--acc); }
-    .kpi .k { font-size:12px; color:var(--mut); }
-    code { background:#f0f3f7; padding:1px 5px; border-radius:4px; font-size:12px; }
-    input,select { border:1px solid var(--bd); border-radius:5px; padding:4px 8px; font-size:13px; }
-    .toolbar { display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+    button.act.solid { background:var(--acc); color:#fff; }
+    button.act.solid:hover { filter:brightness(1.1); }
+    button.act:disabled { opacity:.45; cursor:not-allowed; }
+    .toolbar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+    input,select { border:1px solid #d5dce6; border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; outline:none; background:#fff; }
+    input:focus,select:focus { border-color:var(--acc); }
+    .empty { color:var(--muted); text-align:center; padding:30px 0 24px; font-size:13px; }
+    .empty .big { font-size:30px; display:block; margin-bottom:6px; opacity:.55; }
+    /* toast */
+    #toasts { position:fixed; right:22px; bottom:22px; display:flex; flex-direction:column; gap:8px; z-index:50; }
+    .toast {
+      background:#111a2e; color:#e2e8f0; border-radius:11px; padding:11px 16px; font-size:13px;
+      box-shadow:0 10px 30px rgba(2,6,23,.35); max-width:420px; border-left:4px solid var(--acc);
+      animation:slidein .18s ease-out;
+    }
+    .toast.ok { border-left-color:#34d399; }
+    .toast.err { border-left-color:#f87171; }
+    @keyframes slidein { from { transform:translateY(8px); opacity:0; } to { transform:none; opacity:1; } }
+    /* 模态（通行证 / 确认框） */
+    .mask { position:fixed; inset:0; background:rgba(2,6,23,.55); display:grid; place-items:center; z-index:60; }
+    .modal { background:#fff; border-radius:16px; padding:22px 24px; max-width:560px; width:92%; box-shadow:0 24px 64px rgba(2,6,23,.4); }
+    .modal h3 { font-size:15px; margin-bottom:10px; }
+    .modal .tok {
+      font-family:var(--mono); font-size:12px; background:#f1f5f9; border:1px solid #e2e8f0; border-radius:9px;
+      padding:10px 12px; word-break:break-all; margin:10px 0; color:#334155;
+    }
+    .modal .btns { display:flex; gap:10px; justify-content:flex-end; margin-top:14px; }
+    /* preset 卡 */
+    .preset-card { border:1px solid var(--line); border-radius:12px; padding:13px 15px; margin-bottom:11px; background:#fbfcfe; }
+    .preset-card h3 { font-size:13.5px; margin-bottom:3px; }
+    .preset-card .meta { color:var(--muted); font-size:12px; margin-top:5px; line-height:1.7; }
+    .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+    .chipx { background:#eef2f9; border:1px solid #dde5f0; border-radius:999px; padding:1px 9px; font-size:11.5px; font-family:var(--mono); color:#3b4a63; }
   </style>
 </head>
 <body>
 <div id="app">
-  <header>
-    <h1>OpsIntel 管理端</h1>
-    <span class="sub">platform :8080 · 阶段7 · Vue 3（本地 vendored，离线可用）</span>
-  </header>
+  <!-- ================= 侧边栏 ================= -->
+  <aside>
+    <div class="brand">
+      <div class="logo">🛠️</div>
+      <div><b>OpsIntel 管理端</b><span>platform :8080 · 演示形态</span></div>
+    </div>
+    <nav>
+      <button v-for="t in tabs" :key="t.id" :class="{on: tab===t.id}" @click="switchTab(t.id)">
+        <span class="ico">{{ t.ico }}</span>{{ t.name }}
+        <span class="pill" v-if="t.id==='decisions' && pendingCount">{{ pendingCount }}</span>
+      </button>
+    </nav>
+    <div class="side-foot">
+      <a href="/portal/" target="_blank">→ 打开用户工作台</a><br>
+      台账/总览每 15s 自动刷新<br>
+      dev 形态无鉴权 · 数据为 mock
+    </div>
+  </aside>
 
-  <nav>
-    <button v-for="t in tabs" :key="t.id" :class="{on: tab===t.id}" @click="switchTab(t.id)">{{ t.name }}</button>
-  </nav>
-
-  <main>
-    <div class="err" v-if="error">{{ error }} <button class="act" @click="error=''">关闭</button></div>
-    <div class="note" v-if="notice">{{ notice }} <button class="act" @click="notice=''">关闭</button></div>
-
-    <!-- ① 决策台账：L2 人工审批（AGENTS §2：无审批 token 拒执行；/approve /reject 只给人调） -->
-    <section v-if="tab==='decisions'">
-      <div class="card">
-        <h2>决策台账（decision_ledger，append-only）</h2>
-        <div class="toolbar">
-          <label>裁决人 <input v-model="decidedBy" size="10"></label>
-          <button class="act" @click="loadDecisions">刷新</button>
-          <span class="mut">批准→签发一次性 HMAC 通行证（工具名+参数摘要+过期绑定）；台账状态 pending→approved→used</span>
-        </div>
-        <table>
-          <tr><th>时间</th><th>工具</th><th>级别</th><th>状态</th><th>申请人</th><th>裁决人</th><th>payload</th><th>操作</th></tr>
-          <tr v-for="d in decisions" :key="d.decision_id">
-            <td class="mut">{{ short(d.created_at) }}</td>
-            <td><code>{{ d.tool_name }}</code></td>
-            <td>{{ d.level }}</td>
-            <td><span class="badge" :class="statusClass(d.status)">{{ d.status }}</span></td>
-            <td>{{ d.requested_by }}</td>
-            <td>{{ d.decided_by || '—' }}</td>
-            <td class="mut" style="max-width:300px;word-break:break-all">{{ d.payload }}</td>
-            <td>
-              <template v-if="d.status==='pending'">
-                <button class="act" @click="decide(d.decision_id,'approve')">批准</button>
-                <button class="act danger" @click="decide(d.decision_id,'reject')">拒绝</button>
-              </template>
-              <button class="act" v-if="d.status==='approved'" @click="showToken(d.decision_id)">看通行证</button>
-            </td>
-          </tr>
-          <tr v-if="!decisions.length"><td colspan="8" class="mut">暂无记录</td></tr>
-        </table>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>{{ tabName }}</h1>
+        <div class="sub">{{ tabDesc }}</div>
       </div>
-    </section>
+      <div class="spacer"></div>
+      <button class="act" @click="loadTab()">⟳ 刷新本页</button>
+    </header>
 
-    <!-- ② 工具注册表：启停=L2 语义（管理权在人，走 REST 不走 MCP） -->
-    <section v-if="tab==='registry'">
-      <div class="card">
-        <h2>工具注册表（tool_registry）</h2>
-        <div class="toolbar">
-          <button class="act" @click="loadRegistry">刷新</button>
-          <span class="mut">当前 MCP 实际暴露：{{ exposed.length ? exposed.join('、') : '（空）' }} —— 停用即从模型工具面消失并推送 engine 重载</span>
-        </div>
-        <table>
-          <tr><th>工具</th><th>版本</th><th>级别</th><th>说明</th><th>启用</th><th>操作</th></tr>
-          <tr v-for="r in registry" :key="r.tool_name">
-            <td><code>{{ r.tool_name }}</code></td>
-            <td>{{ r.version }}</td>
-            <td><span class="badge" :class="r.required_level==='L2'?'b-wait':'b-mut'">{{ r.required_level }}</span></td>
-            <td class="mut">{{ r.description }}</td>
-            <td><span class="badge" :class="r.enabled?'b-ok':'b-bad'">{{ r.enabled ? '启用' : '停用' }}</span></td>
-            <td><button class="act" :class="{danger:r.enabled}" @click="toggle(r)">{{ r.enabled ? '停用' : '启用' }}</button></td>
-          </tr>
-        </table>
-      </div>
-    </section>
-
-    <!-- ③ 计费：一页数字表的"单任务成本"实时腿（billing_usage + billing_model_price） -->
-    <section v-if="tab==='billing'">
-      <div class="card" v-if="billing">
-        <h2>计费汇总</h2>
-        <div class="toolbar"><button class="act" @click="loadBilling">刷新</button>
-          <span class="mut">成本=微元(1元=1e6)；"单任务成本"口径=按 thread_id 聚合再平均（子代理/异步透传父 thread，钱归同一任务）</span></div>
+    <main>
+      <!-- ============ ⓪ 总览：管理员第一眼 ============ -->
+      <section v-if="tab==='overview'">
         <div class="grid">
-          <div class="kpi"><div class="v">{{ billing.totals.calls }}</div><div class="k">模型调用次数</div></div>
-          <div class="kpi"><div class="v">{{ billing.totals.input_tokens }}</div><div class="k">输入 tokens 合计</div></div>
-          <div class="kpi"><div class="v">{{ billing.totals.output_tokens }}</div><div class="k">输出 tokens 合计</div></div>
-          <div class="kpi"><div class="v">{{ yuan(billing.totals.cost_micros) }}</div><div class="k">总成本</div></div>
-          <div class="kpi"><div class="v">{{ yuan(billing.avgCostPerThreadMicros.avg_micros) }}</div><div class="k">单任务平均成本</div></div>
+          <div class="kpi" :class="pendingCount ? 'alert' : 'good'">
+            <div class="v">{{ pendingCount }}</div>
+            <div class="k">待审批（L2）</div>
+          </div>
+          <div class="kpi acc">
+            <div class="v">{{ exposed.length }}<span class="mut" style="font-size:13px;font-weight:400"> / {{ registry.length }}</span></div>
+            <div class="k">工具暴露 / 注册总数</div>
+          </div>
+          <div class="kpi">
+            <div class="v">{{ billing ? yuan(billing.totals.cost_micros) : '—' }}</div>
+            <div class="k">模型总成本</div>
+          </div>
+          <div class="kpi">
+            <div class="v">{{ billing ? yuan(billing.avgCostPerThreadMicros.avg_micros) : '—' }}</div>
+            <div class="k">单任务平均成本</div>
+          </div>
+          <div class="kpi good">
+            <div class="v">{{ publishedCount }}</div>
+            <div class="k">已发布交付物</div>
+          </div>
+          <div class="kpi" :class="latestEval ? 'acc' : ''">
+            <div class="v">{{ latestEval ? evalPass(latestEval) : '—' }}</div>
+            <div class="k">最近评测通过率</div>
+          </div>
         </div>
-      </div>
-      <div class="card" v-if="billing">
-        <h2>按模型 / 按 preset</h2>
-        <div style="display:flex;gap:20px;flex-wrap:wrap">
-          <table style="flex:1;min-width:320px">
-            <tr><th>模型</th><th>调用</th><th>输入</th><th>输出</th><th>成本</th></tr>
-            <tr v-for="m in billing.perModel" :key="m.model">
-              <td><code>{{ m.model }}</code></td><td>{{ m.calls }}</td><td>{{ m.input_tokens }}</td><td>{{ m.output_tokens }}</td><td>{{ yuan(m.cost_micros) }}</td>
+
+        <div class="card">
+          <h2>⏳ 待你审批 <span class="badge b-wait" v-if="pendingCount">{{ pendingCount }} 件</span>
+              <span class="badge b-ok" v-else>无待办</span></h2>
+          <div class="desc">批准 → 签发一次性 HMAC 通行证（绑工具+参数摘要+过期）；agent 带单号重试才会真正执行。</div>
+          <table v-if="pendingCount">
+            <tr><th>时间</th><th>工具</th><th>申请人</th><th>参数</th><th style="width:170px">操作</th></tr>
+            <tr v-for="d in pendingDecisions" :key="d.decision_id">
+              <td class="mut">{{ rel(d.created_at) }}</td>
+              <td><code>{{ d.tool_name }}</code></td>
+              <td>{{ d.requested_by }}</td>
+              <td class="mut" style="max-width:340px;word-break:break-all">{{ d.payload }}</td>
+              <td>
+                <button class="act solid" @click="decide(d.decision_id,'approve')">批准</button>
+                <button class="act danger" @click="decide(d.decision_id,'reject')">拒绝</button>
+              </td>
             </tr>
           </table>
-          <table style="flex:1;min-width:280px">
-            <tr><th>preset</th><th>调用</th><th>成本</th></tr>
-            <tr v-for="p in billing.perPreset" :key="p.preset">
-              <td><code>{{ p.preset }}</code></td><td>{{ p.calls }}</td><td>{{ yuan(p.cost_micros) }}</td>
+          <div class="empty" v-else><span class="big">✅</span>当前没有等待审批的决策</div>
+        </div>
+
+        <div class="card">
+          <h2>💰 最近计费流水</h2>
+          <div class="desc">全整数微元账（1 元 = 1e6 微元）；钱按 thread 聚合，子代理/异步任务的消耗归同一任务。</div>
+          <table v-if="usageRows.length">
+            <tr><th>时间</th><th>会话</th><th>preset</th><th>模型</th><th>输入 tok</th><th>输出 tok</th><th>成本</th></tr>
+            <tr v-for="u in usageRows.slice(0,6)" :key="u.id">
+              <td class="mut">{{ rel(u.created_at) }}</td>
+              <td class="mono mut">{{ (u.thread_id||'').slice(0,8) }}…</td>
+              <td>{{ u.preset }}</td><td><code>{{ u.model }}</code></td>
+              <td>{{ u.input_tokens }}</td><td>{{ u.output_tokens }}</td><td>{{ yuan(u.cost_micros) }}</td>
+            </tr>
+          </table>
+          <div class="empty" v-else><span class="big">🧾</span>暂无流水（发起一次对话后这里会出现记录）</div>
+        </div>
+      </section>
+
+      <!-- ============ ① 决策台账 ============ -->
+      <section v-if="tab==='decisions'">
+        <div class="card">
+          <h2>决策台账（decision_ledger，append-only）</h2>
+          <div class="desc">L0 自动 / L1 通知 / L2 人工裁决；状态机 pending → approved → used（一次性核销，防并发双花）。黄色行 = 待你处理。</div>
+          <div class="toolbar">
+            <label>裁决人 <input v-model="decidedBy" size="10"></label>
+            <span class="badge b-wait" v-if="pendingCount">待批 {{ pendingCount }}</span>
+            <span class="mut">共 {{ decisions.length }} 条</span>
+          </div>
+          <table>
+            <tr><th>时间</th><th>工具</th><th>级别</th><th>状态</th><th>申请人</th><th>裁决人</th><th>payload</th><th>操作</th></tr>
+            <tr v-for="d in decisions" :key="d.decision_id" :class="{'pending-row': d.status==='pending'}">
+              <td class="mut">{{ rel(d.created_at) }}<br><span class="mono" style="font-size:10.5px">{{ short(d.created_at) }}</span></td>
+              <td><code>{{ d.tool_name }}</code></td>
+              <td><span class="badge" :class="d.level==='L2'?'b-wait':'b-mut'">{{ d.level }}</span></td>
+              <td><span class="badge" :class="statusClass(d.status)">{{ statusText(d.status) }}</span></td>
+              <td>{{ d.requested_by }}</td>
+              <td>{{ d.decided_by || '—' }}</td>
+              <td class="mut" style="max-width:300px;word-break:break-all">{{ d.payload }}</td>
+              <td style="white-space:nowrap">
+                <template v-if="d.status==='pending'">
+                  <button class="act solid" @click="decide(d.decision_id,'approve')">批准</button>
+                  <button class="act danger" @click="decide(d.decision_id,'reject')">拒绝</button>
+                </template>
+                <button class="act" v-if="d.status==='approved'" @click="showToken(d.decision_id)">看通行证</button>
+              </td>
+            </tr>
+            <tr v-if="!decisions.length"><td colspan="8"><div class="empty"><span class="big">🗂️</span>暂无记录</div></td></tr>
+          </table>
+        </div>
+      </section>
+
+      <!-- ============ ② 工具注册表 ============ -->
+      <section v-if="tab==='registry'">
+        <div class="card">
+          <h2>工具注册表（tool_registry）</h2>
+          <div class="desc">停用即从模型工具面消失（MCP list 变更推送 engine 重载）；管理权在人，走 REST 不走 MCP。当前实际暴露 {{ exposed.length }} / {{ registry.length }}。</div>
+          <div class="toolbar">
+            <span class="badge b-ok">暴露中 {{ exposed.length }}</span>
+            <span class="badge b-bad" v-if="registry.length - exposed.length > 0">已停用 {{ registry.length - exposed.length }}</span>
+            <span class="mut">当前 MCP 暴露：{{ exposed.length ? exposed.join('、') : '（空）' }}</span>
+          </div>
+          <table>
+            <tr><th>工具</th><th>版本</th><th>级别</th><th>说明</th><th>状态</th><th style="width:90px">操作</th></tr>
+            <tr v-for="r in registry" :key="r.tool_name">
+              <td><code>{{ r.tool_name }}</code></td>
+              <td>{{ r.version }}</td>
+              <td><span class="badge" :class="r.required_level==='L2'?'b-wait':'b-mut'">{{ r.required_level }}</span></td>
+              <td class="mut">{{ r.description }}</td>
+              <td><span class="badge" :class="r.enabled?'b-ok':'b-bad'">{{ r.enabled ? '启用' : '停用' }}</span></td>
+              <td><button class="act" :class="{danger:r.enabled}" @click="toggle(r)">{{ r.enabled ? '停用' : '启用' }}</button></td>
             </tr>
           </table>
         </div>
-      </div>
-      <div class="card">
-        <h2>最近流水（billing_usage，append-only）</h2>
-        <table>
-          <tr><th>id</th><th>时间</th><th>thread</th><th>preset</th><th>模型</th><th>输入</th><th>输出</th><th>成本</th></tr>
-          <tr v-for="u in usageRows" :key="u.id">
-            <td>{{ u.id }}</td><td class="mut">{{ short(u.created_at) }}</td>
-            <td class="mut">{{ (u.thread_id||'').slice(0,8) }}…</td>
-            <td>{{ u.preset }}</td><td><code>{{ u.model }}</code></td>
-            <td>{{ u.input_tokens }}</td><td>{{ u.output_tokens }}</td><td>{{ yuan(u.cost_micros) }}</td>
-          </tr>
-          <tr v-if="!usageRows.length"><td colspan="8" class="mut">暂无流水</td></tr>
-        </table>
-      </div>
-    </section>
+      </section>
 
-    <!-- ④ Preset：agent 注册中心（配置级切换的单一事实来源在 engine，platform 代理） -->
-    <section v-if="tab==='presets'">
-      <div class="card">
-        <h2>Agent Presets（{{ presets.length }} 个）</h2>
-        <div class="toolbar"><button class="act" @click="loadPresets">刷新</button>
-          <span class="mut">切换=会话级：聊天请求带 preset 字段 → engine assistant_id；模型 override 走 configurable.model（L1）</span></div>
-        <div class="card" v-for="p in presets" :key="p.name" style="margin-bottom:10px">
-          <h2>{{ p.name }}（{{ p.label }}） <span class="mut" v-if="p.background">· 后台 graph，不可会话切换</span></h2>
-          <div class="mut">{{ p.description }}</div>
-          <div class="mut" style="margin-top:4px">模型：{{ p.modelPrimary }} → 兜底 {{ p.modelFallback }} ｜ skills：{{ (p.skills||[]).join('、')||'无' }} ｜ 记忆域：{{ p.memoryNamespace || '不挂' }} ｜ task：{{ p.allowTask ? '可' : '禁' }} ｜ 异步：{{ p.allowAsync ? '可' : '禁' }}</div>
-          <div class="mut" style="margin-top:4px">工具（{{ (p.tools||[]).length }}）：<code v-for="tname in p.tools" :key="tname" style="margin-right:4px">{{ tname }}</code></div>
-          <div class="mut" style="margin-top:4px" v-if="p.budget">预算：offload {{ p.budget.offload_chars }} 字符 ｜ 清理 trigger {{ p.budget.clear_trigger }} ｜ 摘要 {{ p.budget.sum_tokens }} tokens / {{ p.budget.sum_messages }} 条</div>
+      <!-- ============ ③ 计费 ============ -->
+      <section v-if="tab==='billing'">
+        <div class="card" v-if="billing">
+          <h2>计费汇总</h2>
+          <div class="desc">"单任务成本"口径 = 按 thread_id 聚合再平均（子代理/异步透传父 thread，钱归同一任务）。</div>
+          <div class="grid">
+            <div class="kpi acc"><div class="v">{{ billing.totals.calls }}</div><div class="k">模型调用次数</div></div>
+            <div class="kpi"><div class="v">{{ billing.totals.input_tokens }}</div><div class="k">输入 tokens 合计</div></div>
+            <div class="kpi"><div class="v">{{ billing.totals.output_tokens }}</div><div class="k">输出 tokens 合计</div></div>
+            <div class="kpi"><div class="v">{{ yuan(billing.totals.cost_micros) }}</div><div class="k">总成本</div></div>
+            <div class="kpi good"><div class="v">{{ yuan(billing.avgCostPerThreadMicros.avg_micros) }}</div><div class="k">单任务平均成本</div></div>
+          </div>
         </div>
-      </div>
-    </section>
+        <div class="card" v-if="billing">
+          <h2>按模型 / 按 preset</h2>
+          <div class="desc">fallback 后记的是"实际应答模型"的钱（billing 中间件在模型链最外层）。</div>
+          <div style="display:flex;gap:20px;flex-wrap:wrap">
+            <table style="flex:1;min-width:320px">
+              <tr><th>模型</th><th>调用</th><th>输入</th><th>输出</th><th>成本</th></tr>
+              <tr v-for="m in billing.perModel" :key="m.model">
+                <td><code>{{ m.model }}</code></td><td>{{ m.calls }}</td><td>{{ m.input_tokens }}</td><td>{{ m.output_tokens }}</td><td>{{ yuan(m.cost_micros) }}</td>
+              </tr>
+            </table>
+            <table style="flex:1;min-width:280px">
+              <tr><th>preset</th><th>调用</th><th>成本</th></tr>
+              <tr v-for="p in billing.perPreset" :key="p.preset">
+                <td><code>{{ p.preset }}</code></td><td>{{ p.calls }}</td><td>{{ yuan(p.cost_micros) }}</td>
+              </tr>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <h2>最近流水（billing_usage，append-only）</h2>
+          <table>
+            <tr><th>id</th><th>时间</th><th>会话</th><th>preset</th><th>模型</th><th>输入</th><th>输出</th><th>成本</th></tr>
+            <tr v-for="u in usageRows" :key="u.id">
+              <td>{{ u.id }}</td><td class="mut">{{ rel(u.created_at) }}</td>
+              <td class="mono mut">{{ (u.thread_id||'').slice(0,8) }}…</td>
+              <td>{{ u.preset }}</td><td><code>{{ u.model }}</code></td>
+              <td>{{ u.input_tokens }}</td><td>{{ u.output_tokens }}</td><td>{{ yuan(u.cost_micros) }}</td>
+            </tr>
+            <tr v-if="!usageRows.length"><td colspan="8"><div class="empty"><span class="big">🧾</span>暂无流水</div></td></tr>
+          </table>
+        </div>
+      </section>
 
-    <!-- ⑤ 交付物：阶段6 沙箱产物台账（校验/sha256/发布状态都在 platform） -->
-    <section v-if="tab==='artifacts'">
-      <div class="card">
-        <h2>交付物（artifact）</h2>
-        <div class="toolbar">
-          <input v-model="artifactGroup" placeholder="按 group 过滤（可空）" size="30">
-          <button class="act" @click="loadArtifacts">查询</button>
-          <span class="mut">status=published 且持有效下载令牌才能取件；sha256 由 platform 落盘后独立重算（engine 不自证）</span>
+      <!-- ============ ④ Presets ============ -->
+      <section v-if="tab==='presets'">
+        <div class="card">
+          <h2>Agent Presets（{{ presets.length }} 个）</h2>
+          <div class="desc">切换 = 会话级：聊天请求带 preset → engine assistant_id；模型 override 走 configurable.model（L1）。单一事实来源在 engine，platform 代理。</div>
+          <div class="preset-card" v-for="p in presets" :key="p.name">
+            <h3>🤖 {{ p.name }} <span class="mut" style="font-weight:400">（{{ p.label }}）</span>
+              <span class="badge b-mut" v-if="p.background">后台 graph · 不可会话切换</span></h3>
+            <div class="mut">{{ p.description }}</div>
+            <div class="meta">模型：{{ p.modelPrimary }} → 兜底 {{ p.modelFallback }} ｜ skills：{{ (p.skills||[]).join('、')||'无' }} ｜ 记忆域：{{ p.memoryNamespace || '不挂' }} ｜ task：{{ p.allowTask ? '可' : '禁' }} ｜ 异步：{{ p.allowAsync ? '可' : '禁' }}</div>
+            <div class="meta">工具（{{ (p.tools||[]).length }}）：</div>
+            <div class="chips"><span class="chipx" v-for="tname in p.tools" :key="tname">{{ tname }}</span></div>
+            <div class="meta" v-if="p.budget">预算：offload {{ p.budget.offload_chars }} 字符 ｜ 清理 trigger {{ p.budget.clear_trigger }} ｜ 摘要 {{ p.budget.sum_tokens }} tokens / {{ p.budget.sum_messages }} 条</div>
+          </div>
         </div>
-        <table>
-          <tr><th>时间</th><th>标题</th><th>类型</th><th>组</th><th>状态</th><th>大小</th><th>sha256</th></tr>
-          <tr v-for="a in artifacts" :key="a.artifact_id">
-            <td class="mut">{{ short(a.created_at) }}</td>
-            <td>{{ a.title }}</td>
-            <td><code>{{ a.kind }}</code></td>
-            <td class="mut">{{ (a.report_group||'').slice(0,8) }}…</td>
-            <td><span class="badge" :class="a.status==='published'?'b-ok':'b-wait'">{{ a.status }}</span></td>
-            <td>{{ a.bytes }} B</td>
-            <td class="mut">{{ (a.sha256||'').slice(0,16) }}…</td>
-          </tr>
-          <tr v-if="!artifacts.length"><td colspan="7" class="mut">暂无交付物</td></tr>
-        </table>
-      </div>
-    </section>
+      </section>
 
-    <!-- ⑥ 故障注入 + 评测 run：G4 演示开关与基线演进史 -->
-    <section v-if="tab==='debug'">
-      <div class="card">
-        <h2>故障注入（G4 演示开关，进程内状态）</h2>
-        <div class="toolbar">
-          <select v-model="faultMode">
-            <option value="NONE">NONE（正常）</option>
-            <option value="DB_DOWN">DB_DOWN（业务库不可用）</option>
-            <option value="SLOW">SLOW（慢查询）</option>
-          </select>
-          <label v-if="faultMode==='SLOW'">慢毫秒 <input v-model.number="faultSlowMs" type="number" size="6"></label>
-          <button class="act" @click="setFault">设置</button>
-          <button class="act" @click="loadFault">刷新状态</button>
+      <!-- ============ ⑤ 交付物 ============ -->
+      <section v-if="tab==='artifacts'">
+        <div class="card">
+          <h2>交付物（artifact）</h2>
+          <div class="desc">status=published 且持有效下载令牌才能取件；sha256 由 platform 落盘后独立重算（engine 不自证）。发布审批在「决策台账」（工具 publish_artifact，L2）。</div>
+          <div class="toolbar">
+            <input v-model="artifactGroup" placeholder="按 report_group 过滤（可空）" size="30">
+            <button class="act" @click="loadArtifacts">查询</button>
+            <span class="badge b-ok">已发布 {{ publishedCount }}</span>
+          </div>
+          <table>
+            <tr><th>时间</th><th>标题</th><th>类型</th><th>组</th><th>状态</th><th>大小</th><th>sha256</th><th>操作</th></tr>
+            <tr v-for="a in artifacts" :key="a.artifact_id">
+              <td class="mut">{{ rel(a.created_at) }}</td>
+              <td>{{ a.title }}</td>
+              <td><code>{{ a.kind }}</code></td>
+              <td class="mono mut">{{ (a.report_group||'').slice(0,8) }}…</td>
+              <td><span class="badge" :class="a.status==='published'?'b-ok':'b-wait'">{{ a.status==='published' ? '已发布' : '待发布' }}</span></td>
+              <td>{{ a.bytes }} B</td>
+              <td class="mono mut">{{ (a.sha256||'').slice(0,12) }}…</td>
+              <td><button class="act" v-if="a.status==='published'" @click="dlArtifact(a.artifact_id)">下载</button>
+                  <span class="mut" v-else>—</span></td>
+            </tr>
+            <tr v-if="!artifacts.length"><td colspan="8"><div class="empty"><span class="big">📦</span>暂无交付物（让用户在对话里说「生成一份周转分析报告」）</div></td></tr>
+          </table>
         </div>
-        <div class="grid" v-if="fault.circuitState">
-          <div class="kpi"><div class="v">{{ fault.circuitState }}</div><div class="k">熔断器状态（businessDb）</div></div>
-          <div class="kpi"><div class="v">{{ fault.failureRate }}%</div><div class="k">失败率</div></div>
-          <div class="kpi"><div class="v">{{ fault.slowCallRate }}%</div><div class="k">慢调用率</div></div>
-          <div class="kpi"><div class="v">{{ fault.faultMode }} / {{ fault.slowMs }}ms</div><div class="k">当前注入模式</div></div>
+      </section>
+
+      <!-- ============ ⑥ 故障注入 + 评测 ============ -->
+      <section v-if="tab==='debug'">
+        <div class="card">
+          <h2>故障注入（G4 演示开关，进程内状态）</h2>
+          <div class="desc">打开后业务查询会熔断（CIRCUIT_OPEN 结构化错误），模型侧可演示 fallback。演示完记得设回 NONE！</div>
+          <div class="toolbar">
+            <select v-model="faultMode">
+              <option value="NONE">NONE（正常）</option>
+              <option value="DB_DOWN">DB_DOWN（业务库不可用）</option>
+              <option value="SLOW">SLOW（慢查询）</option>
+            </select>
+            <label v-if="faultMode==='SLOW'">慢毫秒 <input v-model.number="faultSlowMs" type="number" size="6"></label>
+            <button class="act" :class="{danger: faultMode!=='NONE'}" @click="setFault">设置</button>
+          </div>
+          <div class="grid" v-if="fault.circuitState">
+            <div class="kpi" :class="fault.circuitState==='CLOSED' ? 'good' : 'alert'">
+              <div class="v">{{ fault.circuitState }}</div><div class="k">熔断器（businessDb）</div></div>
+            <div class="kpi"><div class="v">{{ fault.failureRate }}%</div><div class="k">失败率</div></div>
+            <div class="kpi"><div class="v">{{ fault.slowCallRate }}%</div><div class="k">慢调用率</div></div>
+            <div class="kpi" :class="fault.faultMode!=='NONE' ? 'alert' : ''">
+              <div class="v">{{ fault.faultMode }} / {{ fault.slowMs }}ms</div><div class="k">当前注入模式</div></div>
+          </div>
         </div>
+        <div class="card">
+          <h2>评测 run 历史（eval_run）</h2>
+          <div class="desc">基线演进：G2 RAG 0.075→0.925；E4 before 0.1257 → after 0.9617（v2.3 同标尺）。查询带契约头 X-Contract-Version:1。</div>
+          <table>
+            <tr><th>时间</th><th>run</th><th>通过率</th><th>metrics（原始）</th></tr>
+            <tr v-for="r in evalRuns" :key="r.run_id">
+              <td class="mut">{{ rel(r.created_at) }}</td>
+              <td class="mono mut">{{ (r.run_id||'').slice(0,13) }}…</td>
+              <td><span class="badge b-acc" v-if="evalPass(r)!=='—'">{{ evalPass(r) }}</span><span class="mut" v-else>—</span></td>
+              <td class="mut" style="word-break:break-all;max-width:520px">{{ r.metrics }}</td>
+            </tr>
+            <tr v-if="!evalRuns.length"><td colspan="4"><div class="empty"><span class="big">🧪</span>暂无 run</div></td></tr>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ============ 通行证模态 ============ -->
+  <div class="mask" v-if="tokenModal" @click.self="tokenModal=null">
+    <div class="modal">
+      <h3>🎫 一次性通行证 <span class="mut mono" style="font-weight:400">{{ (tokenModal.id||'').slice(0,13) }}…</span></h3>
+      <div class="mut">结构 = base64url(payload).base64url(HMAC-SHA256)；绑定 工具名+参数摘要+过期时间，核销一次即失效。正常链路里由 engine 后端自取，永不进模型上下文——这里只是给人取证用。</div>
+      <div class="tok">{{ tokenModal.token }}</div>
+      <div class="btns">
+        <button class="act" @click="copyToken">复制</button>
+        <button class="act solid" @click="tokenModal=null">关闭</button>
       </div>
-      <div class="card">
-        <h2>评测 run 历史（eval_run，契约头 X-Contract-Version:1）</h2>
-        <div class="toolbar"><button class="act" @click="loadEvalRuns">刷新</button>
-          <span class="mut">基线演进史：G2 RAG 0.075→0.925；E4 before 0.1257 → after 0.9617（v2.3 同标尺）</span></div>
-        <table>
-          <tr><th>run</th><th>时间</th><th>metrics</th></tr>
-          <tr v-for="r in evalRuns" :key="r.run_id">
-            <td class="mut">{{ (r.run_id||'').slice(0,13) }}…</td>
-            <td class="mut">{{ short(r.created_at) }}</td>
-            <td class="mut" style="word-break:break-all">{{ r.metrics }}</td>
-          </tr>
-          <tr v-if="!evalRuns.length"><td colspan="3" class="mut">暂无 run</td></tr>
-        </table>
+    </div>
+  </div>
+
+  <!-- ============ 确认框模态（危险操作防手滑） ============ -->
+  <div class="mask" v-if="confirmState">
+    <div class="modal">
+      <h3>{{ confirmState.danger ? '⚠️ 确认操作' : '确认操作' }}</h3>
+      <div class="mut">{{ confirmState.text }}</div>
+      <div class="btns">
+        <button class="act" @click="confirmState.resolve(false); confirmState=null">取消</button>
+        <button class="act" :class="confirmState.danger?'danger':'solid'" @click="confirmState.resolve(true); confirmState=null">确认执行</button>
       </div>
-    </section>
-  </main>
+    </div>
+  </div>
+
+  <!-- ============ toast ============ -->
+  <div id="toasts">
+    <div v-for="(t,i) in toasts" :key="i" class="toast" :class="t.kind">{{ t.msg }}</div>
+  </div>
 </div>
 <script src="vue.global.prod.js"></script>
 <script src="app.js"></script>

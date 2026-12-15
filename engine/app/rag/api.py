@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.rag.ingest import ingest_document, rebuild_index
 from app.rag.retrieve import search
+from app.rag.store import list_documents
 
 router = APIRouter(prefix="/internal/rag")
 CONTRACT_VERSION = "1"
@@ -58,3 +59,11 @@ def search_api(req: SearchReq, x_contract_version: str | None = Header(None)) ->
     _check_contract(x_contract_version)
     # E4：去 thread 腿，按 user+document 隔离（thread_id 兼容保留但不参与过滤）
     return search(req.user_id, req.query, req.top_k, req.document_ids)
+
+
+@router.get("/documents")
+def documents_api(user_id: str, x_contract_version: str | None = Header(None)) -> dict:
+    """门户「我的文档」列表（裁决 m09369）：platform GET /api/docs?userId= 代理到这里。
+    只读、按 user 腿隔离；chunk 数让界面能显示"传进去几块"，验收上传是否真落索引。"""
+    _check_contract(x_contract_version)
+    return {"user_id": user_id, "documents": list_documents(user_id)}

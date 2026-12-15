@@ -3,6 +3,7 @@ package com.opsintel.platform.web;
 import java.nio.charset.StandardCharsets;
 
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,5 +48,12 @@ public class DocController {
     @PostMapping("/rebuild")
     public JsonNode rebuild() {
         return engine.rebuildIndex().block();
+    }
+
+    /** 我的文档清单（门户「我的文档」页签，裁决 m09369）：按身份列 document_id+chunk 数。
+     *  隔离在 engine 侧按 user 腿过滤（裁决 m02936 两元），这里只传身份不传别的过滤条件。 */
+    @GetMapping
+    public JsonNode list(@RequestParam("userId") String userId) {
+        return engine.listDocuments(userId).block();
     }
 }

@@ -33,12 +33,16 @@ public class EngineClient {
         this.webClient = WebClient.builder().baseUrl(baseUrl).build();
     }
 
-    /** 建会话 thread：LangGraph 的 checkpoint 以 thread_id 为键，所以"会话"必须先有 id。 */
-    public Mono<String> createThread() {
+    /** 建会话 thread：LangGraph 的 checkpoint 以 thread_id 为键，所以"会话"必须先有 id。
+     *  metadata 带上身份与 preset（门户会话历史页签要靠它显示"谁的哪个 agent"，裁决 m09369）；
+     *  旧会话 metadata 为空，界面显示占位符即可，不影响续聊。 */
+    public Mono<String> createThread(String userId, String preset) {
         return webClient.post()
                 .uri("/threads")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of())                       // 空 metadata；阶段 3 起带 user_id 等隔离字段
+                .bodyValue(Map.of("metadata", Map.of(
+                        "user_id", userId,
+                        "preset", preset != null && !preset.isBlank() ? preset : "opsintel")))
                 .retrieve()
                 .bodyToMono(JsonNode.class)
                 .map(node -> node.get("thread_id").asText());
@@ -130,6 +134,34 @@ public class EngineClient {
         return webClient.post()
                 .uri("/internal/rag/rebuild")
                 .header("X-Contract-Version", "1")
+                .retrieve()
+                .bodyToMono(JsonNode.class);
+    }
+
+    /**
+     * 某用户的文档清单（门户「我的文档」页签，裁决 m09369）：代理 engine /internal/rag/documents。
+     * 为什么放 engine 权威：文档 chunk 真身在 Chroma（engine 进程内嵌），platform 库没有文档表；
+     *   存副本会漂移（与 presets 代理同款理由）。隔离在 engine 侧按 user 腿过滤，platform 只传身份。
+     */
+    public Mono<JsonNode> listDocuments(String userId) {
+        return webClient.get()
+                .uri(uriBuilder -> uriBuilder.path("/internal/rag/documents")
+                        .queryParam("user_id", userId).build())
+                .header("X-Contract-Version", "1")
+                .retrieve()
+                .bodyToMono(JsonNode.class);
+    }
+
+    /**
+     * 会话列表（门户「会话历史」页签，裁决 m09369）：langgraph server 的 POST /threads/search。
+     * 只传 limit：metadata/values 全量拉回太重，界面只要 id+时间+metadata（owner/preset）。
+     * 返回原始 JsonNode：threads 结构随 langgraph 版本演进，不立 DTO（与 getHistory 同哲学）。
+     */
+    public Mono<JsonNode> searchThreads(int limit) {
+        return webClient.post()
+                .uri("/threads/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("limit", limit))
                 .retrieve()
                 .bodyToMono(JsonNode.class);
     }

@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<!--
+  OpsIntel 用户工作台（门户）· 单文件零构建原生 JS（裁决 m09369：完整工作台四页签）
+  职责：给"人"用的统一入口——对话 / 我的文档（上传+清单）/ 交付物（台账+下载）/ 会话历史（点回旧会话）。
+  为什么单文件：与 admin 同款哲学（vendored 零构建链），改完刷新即生效，不引 npm/webpack。
+  契约：只碰 platform :8080 的 /api/*（红线：engine 不对外）；对话与 183 题评测同路 POST /api/chat。
+  安全叙事：下载走"取令牌→签名链接"两步（裁决 m09369 第二问），令牌仍受 published+过期+sha 四道闸约束。
+  SSE 事件名实测（langgraph 1.2.25，AGENTS §9）：messages/partial 是**累计全文**要覆盖写，不是增量追加。
+-->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpsIntel 工作台</title>
+<style>
+  :root {
+    --bg: #0d1220; --panel: #151c2e; --panel2: #1b2438; --line: #273350;
+    --text: #e9eef8; --muted: #8fa0bd; --accent: #4f8cff; --accent2: #7c5cff;
+    --ok: #34d399; --warn: #fbbf24; --err: #f87171; --mono: "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.65 "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: grid; grid-template-columns: 236px 1fr; min-height: 100vh;
+  }
+  /* ---------- 侧边栏 ---------- */
+  aside {
+    background: linear-gradient(180deg, #131a2c 0%, #101627 100%);
+    border-right: 1px solid var(--line); padding: 20px 14px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .brand { display: flex; gap: 10px; align-items: center; padding: 2px 6px; }
+  .brand .dot {
+    width: 34px; height: 34px; border-radius: 10px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center; font-weight: 700; font-size: 16px; color: #fff;
+  }
+  .brand b { font-size: 15px; display: block; }
+  .brand span { color: var(--muted); font-size: 11px; display: block; }
+  .field label { color: var(--muted); font-size: 11px; display: block; margin: 0 6px 4px; }
+  select, input[type=file] {
+    width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 9px; font: inherit; outline: none;
+  }
+  select:focus { border-color: var(--accent); }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  nav button {
+    text-align: left; background: none; border: 1px solid transparent; color: var(--muted);
+    padding: 9px 12px; border-radius: 9px; cursor: pointer; font: inherit; display: flex; gap: 9px; align-items: center;
+  }
+  nav button:hover { background: var(--panel2); color: var(--text); }
+  nav button.on { background: var(--panel2); border-color: var(--line); color: var(--text); }
+  nav button.on .ico { filter: none; }
+  .ico { width: 18px; text-align: center; }
+  .side-foot { margin-top: auto; color: var(--muted); font-size: 11px; padding: 6px; }
+  .pill-ok { color: var(--ok); }
+  /* ---------- 主区 ---------- */
+  main { padding: 26px 30px; max-width: 1080px; width: 100%; }
+  .tab { display: none; } .tab.on { display: block; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 12.5px; margin-bottom: 18px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px 18px; margin-bottom: 16px;
+  }
+  .card h2 { font-size: 13.5px; color: var(--muted); font-weight: 600; margin-bottom: 12px; letter-spacing: .3px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button.btn {
+    background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: 0;
+    border-radius: 9px; padding: 8px 16px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  button.btn:disabled { opacity: .5; cursor: not-allowed; }
+  button.ghost {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 9px; padding: 7px 13px; font: inherit; cursor: pointer;
+  }
+  button.ghost:hover { border-color: var(--accent); }
+  .tid { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+         border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  /* 聊天 */
+  #log { display: flex; flex-direction: column; gap: 10px; min-height: 320px; max-height: 56vh; overflow-y: auto; padding: 4px 2px; }
+  .msg { max-width: 78%; padding: 10px 14px; border-radius: 12px; white-space: normal; word-break: break-word; }
+  .msg.user { align-self: flex-end; background: linear-gradient(135deg, #2b4a8f, #3d3f8f); border-bottom-right-radius: 4px; }
+  .msg.ai { align-self: flex-start; background: var(--panel2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.sys { align-self: center; background: none; color: var(--muted); font-size: 12px; padding: 2px 8px; }
+  .msg.err { align-self: center; background: #3a1d24; color: var(--err); font-size: 12.5px; border: 1px solid #6b2b36; }
+  .msg code { background: #0b0f1a; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font-family: var(--mono); font-size: 12.5px; }
+  #composer { display: flex; gap: 10px; margin-top: 12px; }
+  #input {
+    flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; padding: 10px 13px; font: inherit; outline: none;
+  }
+  #input:focus { border-color: var(--accent); }
+  /* 表格 */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11.5px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px 10px; border-bottom: 1px solid #1e2740; vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.mono, .mono { font-family: var(--mono); font-size: 12px; }
+  .st { border-radius: 999px; padding: 2px 10px; font-size: 11px; font-weight: 600; }
+  .st.published { background: #123528; color: var(--ok); }
+  .st.received { background: #3a2f14; color: var(--warn); }
+  .st.rejected { background: #3a1d24; color: var(--err); }
+  .empty { color: var(--muted); text-align: center; padding: 26px 0; font-size: 13px; }
+  .empty .big { font-size: 30px; display: block; margin-bottom: 6px; opacity: .5; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  /* 新手引导（对话页空态）：三步说明 + 可点击的示例问题 chips（点了填进输入框，可改再发） */
+  #hero { text-align: center; padding: 26px 10px 18px; }
+  #hero .big { font-size: 38px; }
+  #hero h3 { font-size: 16px; margin: 8px 0 4px; }
+  #hero p { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+  #hero .steps { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 16px; }
+  #hero .step { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+                padding: 8px 14px; font-size: 12px; color: var(--muted); max-width: 230px; text-align: left; }
+  #hero .step b { color: var(--text); display: block; font-size: 12.5px; margin-bottom: 2px; }
+  #chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 999px;
+          padding: 6px 14px; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  /* 审批提示条：agent 返回 APPROVAL_REQUIRED 时出现，指路管理端 */
+  .msg.approval { align-self: center; max-width: 92%; background: #3a2f14; border: 1px solid #6b5a1e;
+                  color: var(--warn); font-size: 12.5px; border-radius: 10px; }
+  .msg.approval a { color: var(--warn); font-weight: 700; }
+  /* toast */
+  #toasts { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 9; }
+  .toast { background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+           border-radius: 10px; padding: 10px 16px; font-size: 13px; box-shadow: 0 8px 24px #0008; max-width: 380px; }
+  .toast.err { border-left-color: var(--err); }
+  .toast.ok { border-left-color: var(--ok); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <div class="dot">O</div>
+    <div><b>OpsIntel 工作台</b><span>零售电商域 · 演示环境</span></div>
+  </div>
+  <div class="field">
+    <label>身份（隔离演示：切 bob 查不到 alice 的文档）</label>
+    <select id="user">
+      <option value="u_ops_alice">alice · 运营</option>
+      <option value="u_wh_bob">bob · 仓库</option>
+      <option value="u_fin_carol">carol · 财务</option>
+    </select>
+  </div>
+  <nav id="nav">
+    <button data-tab="chat" class="on"><span class="ico">💬</span>对话</button>
+    <button data-tab="docs"><span class="ico">📄</span>我的文档</button>
+    <button data-tab="arts"><span class="ico">📦</span>交付物</button>
+    <button data-tab="sess"><span class="ico">🕘</span>会话历史</button>
+  </nav>
+  <div class="side-foot">
+    platform <span id="hp" class="pill-ok">…</span><br>
+    <a href="/admin/" target="_blank" style="color:#8ab4ff;text-decoration:none">→ 管理端（审批/台账/计费）</a><br>
+    dev 形态无鉴权 · 数据为 mock
+  </div>
+</aside>
+
+<main>
+  <!-- ============ 对话 ============ -->
+  <section class="tab on" id="tab-chat">
+    <h1>对话</h1>
+    <div class="sub">与 183 题评测同一条路（POST /api/chat → engine agent）；流式输出，工具调用可见。</div>
+    <div class="card">
+      <div class="row" style="margin-bottom:12px">
+        <label style="color:var(--muted);font-size:12px">agent：</label>
+        <select id="preset" style="width:auto;min-width:180px"></select>
+        <button class="ghost" id="newchat">＋ 新会话</button>
+        <span class="tid" id="tid">未开始</span>
+      </div>
+      <!-- 新手引导：只在对话区为空时显示（发消息后自动隐藏） -->
+      <div id="hero">
+        <div class="big">👋</div>
+        <h3>你好，我是 OpsIntel 运营助手</h3>
+        <p>我能查库存和周转数据、引用制度文档作答、按流程建工单（需审批）、生成 Excel/PDF 报告。</p>
+        <div class="steps">
+          <div class="step"><b>① 选身份和 agent</b>左侧切身份（数据权限不同）；上方可切 agent（运营/深研/审计）。</div>
+          <div class="step"><b>② 直接提问</b>点下面的示例问题，或自己输入。工具调用过程全程可见。</div>
+          <div class="step"><b>③ 写操作走审批</b>建工单/发布报告会返回"待审批+单号"，管理员批准后再来一次即生效。</div>
+        </div>
+        <div id="chips"></div>
+      </div>
+      <div id="log"></div>
+      <div id="composer">
+        <input id="input" placeholder="例：华东仓 SKU-001 现在库存多少件？（Enter 发送）">
+        <button class="btn" id="send">发送</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 我的文档 ============ -->
+  <section class="tab" id="tab-docs">
+    <h1>我的文档</h1>
+    <div class="sub">上传制度文档（.md / .txt，UTF-8，≤5MB）→ 切片 + 双索引入库；清单按当前身份隔离显示。</div>
+    <div class="card">
+      <h2>上传</h2>
+      <div class="row">
+        <input type="file" id="file" accept=".md,.txt" style="max-width:340px">
+        <label style="color:var(--muted);font-size:12px"><input type="checkbox" id="rebuild" checked> 上传后立即重建检索索引</label>
+        <button class="btn" id="upload">上传入库</button>
+      </div>
+      <div class="hint">文档归属 = 左侧当前身份；documentId 缺省取文件名去后缀（如 DOC-031.md → DOC-031）。</div>
+    </div>
+    <div class="card">
+      <h2>我的文档清单 <button class="ghost" id="docs-refresh" style="float:right;padding:3px 10px;font-size:12px">刷新</button></h2>
+      <div id="docs-body"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 交付物 ============ -->
+  <section class="tab" id="tab-arts">
+    <h1>交付物</h1>
+    <div class="sub">沙箱生成的 Excel / PDF 台账；published 才能下载（发布需 L2 人工批准，见管理端决策台账）。</div>
+    <div class="card">
+      <h2>台账 <button class="ghost" id="arts-refresh" style="float:right;padding:3px 10px;font-size:12px">刷新</button></h2>
+      <div id="arts-body"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+
+  <!-- ============ 会话历史 ============ -->
+  <section class="tab" id="tab-sess">
+    <h1>会话历史</h1>
+    <div class="sub">checkpoint 存档的会话列表；点「打开」把旧会话载入对话页继续聊（重启也不丢）。</div>
+    <div class="card">
+      <h2>最近会话 <button class="ghost" id="sess-refresh" style="float:right;padding:3px 10px;font-size:12px">刷新</button></h2>
+      <div id="sess-body"><div class="empty">加载中…</div></div>
+    </div>
+  </section>
+</main>
+
+<div id="toasts"></div>
+
+<script>
+// ---------- 小工具 ----------
+const $ = id => document.getElementById(id);
+const state = { user: localStorage.getItem('opsintel_user') || 'u_ops_alice', preset: 'opsintel', threadId: null, streaming: false };
+let lastTool = '';
+let lastAiText = '';   // 本轮 ai 终稿文本（检测 APPROVAL_REQUIRED 用）
+
+function toast(msg, kind) {
+  const d = document.createElement('div');
+  d.className = 'toast' + (kind ? ' ' + kind : '');
+  d.textContent = msg;
+  $('toasts').appendChild(d);
+  setTimeout(() => d.remove(), 5200);
+}
+async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' → HTTP ' + r.status); return r.json(); }
+async function jpost(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(url + ' → HTTP ' + r.status + ' ' + JSON.stringify(data));
+  return data;
+}
+// 极简 markdown：先转义再 **加粗** / `代码` / 换行（防注入：用户与模型文本都走 escape）
+function md(text) {
+  const esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>');
+}
+function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'; }
+function fmtTime(s) { return s ? String(s).replace('T', ' ').slice(0, 19) : '—'; }
+
+// ---------- 页签切换 ----------
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'docs') loadDocs();
+  if (b.dataset.tab === 'arts') loadArts();
+  if (b.dataset.tab === 'sess') loadSess();
+});
+
+// ---------- 身份 / preset ----------
+$('user').value = state.user;
+$('user').onchange = () => {
+  state.user = $('user').value;
+  localStorage.setItem('opsintel_user', state.user);
+  state.threadId = localStorage.getItem(threadKey());   // 每个身份+preset 记自己的会话
+  showTid(); loadDocs();
+  toast('已切换身份：' + state.user + '（文档与检索权限随之切换）');
+};
+function threadKey() { return 'opsintel_thread_' + state.user + '_' + state.preset; }
+function showTid() { $('tid').textContent = state.threadId ? state.threadId.slice(0, 13) + '…' : '未开始'; }
+
+async function loadPresets() {
+  try {
+    const data = await jget('/api/presets');
+    const list = (data.presets || data).filter(p => p.name !== 'deep_research');  // 后台深研不给人直接聊
+    $('preset').innerHTML = list.map(p =>
+      `<option value="${p.name}">${p.name} · ${(p.tools || []).length} 工具</option>`).join('');
+    $('preset').value = state.preset;
+  } catch (e) { toast('preset 列表加载失败：' + e.message, 'err'); }
+}
+$('preset').onchange = () => {
+  state.preset = $('preset').value;
+  state.threadId = localStorage.getItem(threadKey());
+  showTid();
+  toast('已切换 agent：' + state.preset + '（会话按身份+agent 分别记忆）');
+};
+
+// ---------- 对话 ----------
+function addMsg(role, html) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  d.innerHTML = html;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+  syncHero();
+  return d;
+}
+/** 新手引导只在对话区为空时显示；有消息就收起（新会话再回来）。 */
+function syncHero() { $('hero').style.display = $('log').children.length ? 'none' : 'block'; }
+// 示例问题：全是真实可答的（数据来自冻结业务库/语料），点了填进输入框可以改了再发
+const CHIPS = [
+  '华东仓 SKU-001 现在库存多少件？',
+  '华东仓 SKU-001 的库存周转天数是多少？',
+  '全仓周转天数排行前 3 名',
+  'SKU-001 的默认安全库存是多少？',
+  '周转异常按制度怎么判定？',
+  '帮我建一张滞销处理工单',
+];
+function renderChips() {
+  $('chips').innerHTML = CHIPS.map((q, i) => `<button class="chip" data-i="${i}">${q}</button>`).join('');
+  document.querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    $('input').value = CHIPS[Number(b.dataset.i)];
+    $('input').focus();
+  });
+}
+// SSE 事件处理：thread 记 id；messages/partial 是累计全文→覆盖写；messages/complete 终稿（AGENTS §9 实测）
+function applyEvent(ev, data, aiBubble) {
+  if (ev === 'thread') {
+    state.threadId = data;
+    localStorage.setItem(threadKey(), data);
+    showTid();
+    return aiBubble;
+  }
+  if (!ev.startsWith('messages')) return aiBubble;
+  let arr; try { arr = JSON.parse(data); } catch (e) { return aiBubble; }
+  const m = Array.isArray(arr) ? arr[0] : arr;
+  if (!m || typeof m !== 'object') return aiBubble;
+  const t = m.type || '';
+  if (t === 'ai' || t === 'AIMessageChunk') {
+    const tc = m.tool_call_chunks || m.tool_calls;
+    if (tc && tc.length && tc[0].name && tc[0].name !== lastTool) {
+      lastTool = tc[0].name;
+      addMsg('sys', '🔧 调用工具 ' + lastTool + ' …');
+    }
+    if (typeof m.content === 'string' && (m.content || aiBubble)) {
+      if (!aiBubble) aiBubble = addMsg('ai', '');
+      aiBubble.innerHTML = md(m.content);          // partial 累计全文：覆盖而非追加
+      lastAiText = m.content;                      // 记住终稿文本：流结束后检测"待审批"给指路提示
+      $('log').scrollTop = $('log').scrollHeight;
+    }
+  } else if (t === 'tool' && ev === 'messages/complete') {
+    const s = String(m.content || '');
+    addMsg('sys', '🧾 工具返回：' + s.slice(0, 140).replace(/</g, '&lt;') + (s.length > 140 ? '…' : ''));
+  }
+  return aiBubble;
+}
+async function send() {
+  const text = $('input').value.trim();
+  if (!text || state.streaming) return;
+  state.streaming = true; lastTool = ''; lastAiText = '';
+  $('send').disabled = true; $('input').value = '';
+  addMsg('user', md(text));
+  let aiBubble = null;
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ threadId: state.threadId, message: text, userId: state.user, preset: state.preset })
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    let ev = '', buf = '';
+    for await (const chunk of resp.body.pipeThrough(new TextDecoderStream())) {
+      buf += chunk;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trimEnd(); buf = buf.slice(i + 1);
+        if (line.startsWith('event:')) { ev = line.slice(6).trim(); continue; }
+        if (!line.startsWith('data:')) continue;
+        aiBubble = applyEvent(ev, line.slice(5).replace(/^ /, ''), aiBubble);
+      }
+    }
+    if (!aiBubble) await fallbackHistory();        // 流里没 ai 文本（如纯工具轮）→ 从 checkpoint 兜底
+  } catch (e) {
+    addMsg('err', '请求失败：' + e.message);
+  }
+  // L2 写操作（建工单/发布产物）返回待审批 → 给用户指路：找管理员批准，带单号重试
+  if (/APPROVAL_REQUIRED|待审批/.test(lastAiText)) {
+    addMsg('approval', '⏳ 此操作需要管理员批准（L2 决策）。请管理员在 <a href="/admin/" target="_blank">管理端 · 决策台账 ↗</a> 点「批准」，然后把回复里的单号发给我（如"用 decision_id xxx 重试"）即可真正执行。');
+  }
+  state.streaming = false; $('send').disabled = false;
+}
+async function fallbackHistory() {
+  if (!state.threadId) return;
+  try {
+    const h = await jget('/api/threads/' + state.threadId + '/history');
+    const snap = (h || []).find(s => s.values && s.values.messages);
+    const msgs = snap ? snap.values.messages : [];
+    const last = [...msgs].reverse().find(m => (m.type === 'ai') && typeof m.content === 'string' && m.content);
+    if (last) { addMsg('ai', md(last.content)); lastAiText = last.content; }
+  } catch (e) { /* 兜底失败不吵 */ }
+}
+$('send').onclick = send;
+$('input').onkeydown = e => { if (e.key === 'Enter') send(); };
+$('newchat').onclick = () => {
+  state.threadId = null; localStorage.removeItem(threadKey()); showTid();
+  $('log').innerHTML = '';
+  syncHero();                                  // 空了 → 新手引导回来
+  toast('已开始新会话（旧会话仍可在「会话历史」找回）');
+};
+
+// 打开旧会话：拉 checkpoint 快照渲染整段历史
+async function openThread(tid) {
+  state.threadId = tid; localStorage.setItem(threadKey(), tid); showTid();
+  $('log').innerHTML = '';
+  document.querySelector('#nav button[data-tab=chat]').click();
+  try {
+    const h = await jget('/api/threads/' + tid + '/history');
+    const snap = (h || []).find(s => s.values && s.values.messages);
+    const msgs = snap ? snap.values.messages : [];
+    if (!msgs.length) { addMsg('sys', '（该会话暂无消息）'); return; }
+    for (const m of msgs) {
+      if (m.type === 'human') addMsg('user', md(m.content));
+      else if (m.type === 'ai' && typeof m.content === 'string' && m.content) addMsg('ai', md(m.content));
+      else if (m.type === 'tool') addMsg('sys', '🧾 工具返回：' + String(m.content).slice(0, 100).replace(/</g, '&lt;'));
+    }
+    addMsg('sys', '—— 已载入历史，可继续对话 ——');
+  } catch (e) { addMsg('err', '历史加载失败：' + e.message); }
+}
+
+// ---------- 我的文档 ----------
+async function loadDocs() {
+  $('docs-body').innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const data = await jget('/api/docs?userId=' + encodeURIComponent(state.user));
+    const docs = data.documents || [];
+    $('docs-body').innerHTML = docs.length
+      ? '<table><tr><th>文档 ID</th><th>chunk 数</th></tr>' +
+        docs.map(d => `<tr><td class="mono">${d.document_id}</td><td>${d.chunks}</td></tr>`).join('') + '</table>'
+      : '<div class="empty"><span class="big">📄</span>该身份下还没有文档<br>在上方上传一份 .md / .txt，之后就能在对话里问它并被引用作答</div>';
+  } catch (e) { $('docs-body').innerHTML = '<div class="empty">加载失败：' + e.message + '</div>'; }
+}
+$('docs-refresh').onclick = loadDocs;
+$('upload').onclick = async () => {
+  const f = $('file').files[0];
+  if (!f) { toast('先选一个 .md / .txt 文件', 'err'); return; }
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('userId', state.user);
+  fd.append('threadId', 't_portal_' + state.user.replace('u_', ''));   // 聊天 thread 只管记忆，文档隔离不靠它（裁决 m02936）
+  fd.append('rebuild', $('rebuild').checked ? 'true' : 'false');
+  $('upload').disabled = true;
+  try {
+    const r = await fetch('/api/docs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(JSON.stringify(data));
+    toast(`入库成功：${data.document_id} · ${data.chunks} 块 · 索引${data.rebuilt ? '已重建' : '待批末重建'}`, 'ok');
+    $('file').value = '';
+    loadDocs();
+  } catch (e) { toast('上传失败：' + e.message, 'err'); }
+  $('upload').disabled = false;
+};
+
+// ---------- 交付物 ----------
+async function loadArts() {
+  $('arts-body').innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const rows = await jget('/api/artifacts');
+    $('arts-body').innerHTML = rows.length
+      ? '<table><tr><th>标题</th><th>类型</th><th>大小</th><th>状态</th><th>创建者</th><th>时间</th><th></th></tr>' +
+        rows.map(r => `<tr>
+          <td>${String(r.title).replace(/</g, '&lt;')}</td>
+          <td class="mono">${r.kind}</td>
+          <td>${fmtBytes(r.bytes)}</td>
+          <td><span class="st ${r.status}">${r.status}</span></td>
+          <td class="mono">${r.created_by}</td>
+          <td>${fmtTime(r.created_at)}</td>
+          <td>${r.status === 'published'
+              ? `<button class="ghost" onclick="dl('${r.artifact_id}')">下载</button>`
+              : '<span style="color:var(--muted);font-size:11px">待发布审批</span>'}</td>
+        </tr>`).join('') + '</table>'
+      : '<div class="empty"><span class="big">📦</span>还没有交付物<br>在对话里说「生成一份周转分析报告」，agent 会产出 Excel/PDF；发布需管理员批准</div>';
+  } catch (e) { $('arts-body').innerHTML = '<div class="empty">加载失败：' + e.message + '</div>'; }
+}
+$('arts-refresh').onclick = loadArts;
+async function dl(id) {
+  try {
+    const data = await jpost('/api/artifacts/' + id + '/download-token');
+    window.open(data.download_url, '_blank');      // 签名链接：published+过期+sha 四道闸在 download 端点
+  } catch (e) { toast('取下载链接失败：' + e.message, 'err'); }
+}
+
+// ---------- 会话历史 ----------
+async function loadSess() {
+  $('sess-body').innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const rows = await jget('/api/threads?limit=30');
+    $('sess-body').innerHTML = rows.length
+      ? '<table><tr><th>会话 ID</th><th>身份</th><th>agent</th><th>创建时间</th><th></th></tr>' +
+        rows.map(r => {
+          const meta = r.metadata || {};
+          return `<tr>
+            <td class="mono">${String(r.thread_id).slice(0, 13)}…</td>
+            <td>${meta.user_id || '—'}</td>
+            <td>${meta.preset || '—'}</td>
+            <td>${fmtTime(r.created_at)}</td>
+            <td><button class="ghost" onclick="openThread('${r.thread_id}')">打开</button></td>
+          </tr>`;
+        }).join('') + '</table>'
+      : '<div class="empty"><span class="big">🕘</span>还没有会话<br>去「对话」页发出第一条消息，会话就会出现在这里（重启也不丢）</div>';
+  } catch (e) { $('sess-body').innerHTML = '<div class="empty">加载失败：' + e.message + '</div>'; }
+}
+$('sess-refresh').onclick = loadSess;
+
+// ---------- 启动 ----------
+(async () => {
+  renderChips(); syncHero();                   // 新手引导 + 示例问题先渲染（纯前端，不等接口）
+  try {
+    const h = await jget('/actuator/health');
+    $('hp').textContent = h.status === 'UP' ? '● UP' : '● ' + h.status;
+    if (h.status !== 'UP') $('hp').style.color = 'var(--err)';
+  } catch (e) { $('hp').textContent = '● 离线'; $('hp').style.color = 'var(--err)'; }
+  await loadPresets();
+  state.threadId = localStorage.getItem(threadKey());
+  showTid();
+})();
+</script>
+</body>
+</html>

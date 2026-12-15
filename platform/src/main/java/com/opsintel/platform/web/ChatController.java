@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,19 +41,29 @@ public class ChatController {
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> chat(@RequestBody ChatRequest request) {
-        // 先决定 thread（已有则直接用），再 flatMapMany 接流：避免在响应式链里 block()
-        Mono<String> threadId = request.threadId() != null
-                ? Mono.just(request.threadId())
-                : engine.createThread();
         // E4 认证注入：身份由 platform 决定（当前从请求体取，阶段 3+ 换 JWT/会话），经 config 传给 engine，
         // 模型不得自填身份。缺省 u_ops_alice 仅为演示/兼容；评测 runner 按用例 input.user_id 显式传（越权题传 bob）。
         String userId = request.userId() != null ? request.userId() : "u_ops_alice";
         // 阶段5 agent 切换：preset → assistant_id（会话级，同一 thread 可换）；空则 opsintel。
         String preset = request.preset() != null && !request.preset().isBlank() ? request.preset() : "opsintel";
+        // 先决定 thread（已有则直接用；新建时把身份/preset 写进 metadata 供会话历史页签展示），
+        // 再 flatMapMany 接流：避免在响应式链里 block()
+        Mono<String> threadId = request.threadId() != null
+                ? Mono.just(request.threadId())
+                : engine.createThread(userId, preset);
         // 流首事件 event:thread 把会话 id 告诉客户端：前端续聊、G1 重启恢复验收都靠它拿 id
         return threadId.flatMapMany(id -> Flux.concat(
                 Flux.just(ServerSentEvent.<String>builder().event("thread").data(id).build()),
                 engine.streamChat(id, request.message(), userId, preset, request.model())));
+    }
+
+    /**
+     * 会话列表（门户「会话历史」页签，裁决 m09369）：代理 engine 的 /threads/search。
+     * 为什么给 limit 夹到 [1,100]：界面没做分页，防一次拉全量把响应打爆；checkpoint 会越攒越多。
+     */
+    @GetMapping("/threads")
+    public Mono<JsonNode> threads(@RequestParam(value = "limit", defaultValue = "30") int limit) {
+        return engine.searchThreads(Math.min(Math.max(limit, 1), 100));
     }
 
     /**
