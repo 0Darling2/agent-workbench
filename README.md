@@ -103,7 +103,7 @@ agent-workbench/
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
 ├─ infra/migrations/  V2–V8 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物）
-├─ docs/wiki/         00–10 阶段导读（每阶段一篇，含踩坑与复跑法）
+├─ docs/wiki/         00–12 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态）
 ├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
 ├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
 ├─ docs/概念复习笔记.md  概念讲义（比喻+真数据+承重决策）
@@ -167,10 +167,11 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/09-multiagent-memory.md](docs/wiki/09-multiagent-memory.md) | 多智能体 / preset 切换 / 记忆 / 上下文预算（G5） |
 | [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
+| [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照，Docker 与 compose 的真实位置 |
 | [docs/G7-一页数字表.md](docs/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
 | [docs/演示脚本.md](docs/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
 | [docs/JD对照表.md](docs/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
-| [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：19 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
+| [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：23 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
 | [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
 | [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |
 | [docs/评测集设计.md](docs/评测集设计.md) | 评测规格冻结与判分设计 |
