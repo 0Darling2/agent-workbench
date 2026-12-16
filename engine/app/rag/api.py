@@ -4,19 +4,34 @@
 # 契约②：双向 REST 带 X-Contract-Version；本阶段版本=1，platform 侧校验同值（DTO 阶段 3 立全）。
 # 版本纪律：加可选字段（content_b64）= 向后兼容演进，不升版本号——老调用方只传 content 照常工作；
 #   哪天改既有字段语义/删字段才升 2 并双轨过渡。
+# 并发加固（P1，裁决 m11641）：/ingest 加信号量并发闸（上限 2）——入库链是"embedding 外部调用
+#   + 全量重建 + Chroma sqlite 写"的重活，多用户同时上传若无闸会 N 路并发挤爆外部依赖配额并
+#   把重建锁队列拉长；超额立即 429 + Retry-After（诚实报忙不排队，与沙箱 SANDBOX_BUSY 同哲学）。
+#   为什么上限 2 与沙箱闸对齐：本机是单副本 dev/部署演示形态，2 是"两人同时传都不等、第三人如实
+#   被告知稍后"的体感平衡点；不是容量测算出来的魔法数（要调就改 _INGEST_GATE_LIMIT 一处）。
+# 错误语义分层：400=调用方能修（坏文件/契约不符）；429=服务端忙（并发闸/重建排队）；
+#   503=外部依赖不可用（embedding 重试耗尽）——三档话术都中文、都给下一步动作。
 import base64
 import binascii
+import threading
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from app.rag.embeddings import EmbedUnavailableError
 from app.rag.extract import ExtractError, extract_text
-from app.rag.ingest import ingest_document, rebuild_index
+from app.rag.ingest import RebuildBusyError, ingest_document, rebuild_index
 from app.rag.retrieve import search
 from app.rag.store import list_documents
 
 router = APIRouter(prefix="/internal/rag")
 CONTRACT_VERSION = "1"
+
+# P1 并发闸：同时最多 2 个 /ingest 在执行；第三个立即 429。模块级单例=进程内计数（单副本形态）。
+_INGEST_GATE_LIMIT = 2
+_INGEST_GATE = threading.Semaphore(_INGEST_GATE_LIMIT)
+# 429/503 时给前端的 Retry-After 秒数：闸满说明有重活在跑，5s 后大概率有空位（单次入库秒级）。
+_BUSY_RETRY_AFTER = "5"
 
 
 class IngestReq(BaseModel):
@@ -53,9 +68,23 @@ def _check_contract(v: str | None) -> None:
 @router.post("/ingest")
 def ingest(req: IngestReq, x_contract_version: str | None = Header(None)) -> dict:
     _check_contract(x_contract_version)
-    content = _resolve_content(req)
-    return ingest_document(req.user_id, req.thread_id, req.document_id,
-                           req.filename, content, req.rebuild)
+    # P1 并发闸：非阻塞拿名额，拿不到立即 429（不排队——排队的请求会把 uvicorn 工作线程占满，
+    # 反而拖垮 /search 与对话链，这就是"雪崩"在本项目的真实形态）。
+    if not _INGEST_GATE.acquire(blocking=False):
+        raise HTTPException(429, f"上传通道忙：同时最多 {_INGEST_GATE_LIMIT} 篇入库，请 {_BUSY_RETRY_AFTER} 秒后重试",
+                            headers={"Retry-After": _BUSY_RETRY_AFTER})
+    try:
+        content = _resolve_content(req)
+        return ingest_document(req.user_id, req.thread_id, req.document_id,
+                               req.filename, content, req.rebuild)
+    except EmbedUnavailableError as exc:
+        # P3：向量化重试耗尽=外部依赖故障，503 如实报（不是调用方能修的 400，也不是本服务崩的 500）
+        raise HTTPException(503, str(exc), headers={"Retry-After": _BUSY_RETRY_AFTER}) from None
+    except RebuildBusyError as exc:
+        # P2：重建锁排队超时（60s 没轮到）=系统病态，503 诚实报忙
+        raise HTTPException(503, str(exc), headers={"Retry-After": _BUSY_RETRY_AFTER}) from None
+    finally:
+        _INGEST_GATE.release()   # 成败都还名额：漏还会把闸永久占死（比拒绝更糟的静默故障）
 
 
 def _resolve_content(req: IngestReq) -> str:
@@ -79,16 +108,24 @@ def _resolve_content(req: IngestReq) -> str:
 @router.post("/rebuild")
 def rebuild(x_contract_version: str | None = Header(None)) -> dict:
     """批末统一重建 BM25：批量灌库（逐篇 rebuild=False）结束后调一次，把 N 次全量重建压成 1 次。
-    单篇上传走 /ingest 默认即时重建，不需要调本端点。"""
+    单篇上传走 /ingest 默认即时重建，不需要调本端点。P2：排队超时转 503 诚实报忙。"""
     _check_contract(x_contract_version)
-    return rebuild_index()
+    try:
+        return rebuild_index()
+    except RebuildBusyError as exc:
+        raise HTTPException(503, str(exc), headers={"Retry-After": _BUSY_RETRY_AFTER}) from None
 
 
 @router.post("/search")
 def search_api(req: SearchReq, x_contract_version: str | None = Header(None)) -> dict:
     _check_contract(x_contract_version)
     # E4：去 thread 腿，按 user+document 隔离（thread_id 兼容保留但不参与过滤）
-    return search(req.user_id, req.query, req.top_k, req.document_ids)
+    try:
+        return search(req.user_id, req.query, req.top_k, req.document_ids)
+    except EmbedUnavailableError as exc:
+        # P3：查询向量化重试耗尽=外部依赖故障，503 如实报——绝不降级成空结果
+        # （空 hits 会被上层误读成"查无此文"，把依赖故障伪装成业务事实=沉默故障）
+        raise HTTPException(503, str(exc), headers={"Retry-After": _BUSY_RETRY_AFTER}) from None
 
 
 @router.get("/documents")

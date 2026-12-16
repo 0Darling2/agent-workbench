@@ -9,7 +9,7 @@ import os
 import httpx
 
 from app.rag import store
-from app.rag.embeddings import get_embeddings
+from app.rag.embeddings import call_with_retry, get_embeddings
 
 RRF_K = 60          # RRF 常数：越大越平滑两腿差异，60=原论文与教材仓库默认
 LEG_TOP = 20        # 每腿召回数：重排候选池，太小漏召回太大浪费重排配额
@@ -54,8 +54,10 @@ def search(user_id: str, query: str, top_k: int = 5,
     if not allowed:
         return {"hits": [], "reranked": False}
     # Dense 腿：Chroma where 已带隔离（仅 user 腿），n_results 取候选池
+    # P3（裁决 m11641）：查询向量化同样走重试壳——检索腿对 DashScope 的依赖与入库腿同款，
+    # 耗尽抛 EmbedUnavailableError（工具层如实报"检索暂不可用"，模型可转述，不静默给空结果）。
     dense = store.get_collection().query(
-        query_embeddings=[get_embeddings().embed_query(query)],
+        query_embeddings=[call_with_retry(get_embeddings().embed_query, query)],
         n_results=min(LEG_TOP, len(allowed)),
         where={"user_id": user_id},
     )

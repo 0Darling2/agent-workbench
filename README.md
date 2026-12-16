@@ -10,7 +10,7 @@ Java 平台后端管业务、治理与评测资产 · Python LangGraph 引擎管
 [![Java](https://img.shields.io/badge/Java-17%20·%20Spring%20Boot%203.5-orange.svg)](platform/)
 [![Python](https://img.shields.io/badge/Python-3.13%20·%20LangGraph%201.2-green.svg)](engine/)
 [![Eval](https://img.shields.io/badge/Eval-183%20%E9%A2%98%20%C2%B7%20%E7%A8%8B%E5%BA%8F%E5%88%A4%E5%88%86-brightgreen.svg)](docs/guide/G7-一页数字表.md)
-[![Tests](https://img.shields.io/badge/Tests-pytest%2030%20%2B%20JUnit%2018-success.svg)](docs/wiki/11-stage7-packaging.md)
+[![Tests](https://img.shields.io/badge/Tests-pytest%2054%20%2B%20JUnit%2026-success.svg)](docs/wiki/11-stage7-packaging.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Java 平台后端管业务、治理与评测资产 · Python LangGraph 引擎管
 | 故障韧性 | **DB 挂掉 P95 仍 115ms** | Resilience4j 熔断快速失败；主模型故障自动切 fallback，成功率仍 1.00 |
 | 多智能体 | **15/15 断言 · 前台 4.7s 不卡** | 异步深研后台跑，记忆跨重启、preset 间不串 |
 | 单任务成本 | **¥0.0097** | 计费网关微元整数账，7 次真实调用实测 |
-| 单元测试 | **pytest 30 + JUnit 18 全绿** | 单测抓到 chunking 死代码真 bug（修复后 30 篇语料切片逐字不变） |
+| 单元测试 | **pytest 54 + JUnit 26 全绿** | 单测抓到 chunking 死代码真 bug（修复后 30 篇语料切片逐字不变）；沙箱逃逸 6 用例、并发加固 7+5 用例钉死安全行为 |
 
 **评测三原则**：程序判分（不靠 LLM 裁判）· 数据冻结（业务库与评测集带 SHA256 哈希，标准答案独立 SQL 复算）· 线上同路（评测走真实 agent 对话链，不为跑分改 prompt）。
 
@@ -201,7 +201,7 @@ BuildKit 拉基础镜像，先 `docker pull` 三个基础镜像再 build（排�
 
 ```powershell
 # 4) 测试与实验
-cd engine; uv run pytest                      # 30 用例（判分器/计费提取/YAML preset/切片器）
+cd engine; uv run pytest                      # 54 用例（判分器/计费提取/YAML preset/切片器/文档解析11/沙箱逃逸6/并发加固7）
 cd ..; cd platform; mvn -q test               # 18 用例（JWT 7 / 口令哈希 7 / 审批 digest 4）
 python scripts/pg_checkpoint_demo.py          # PG checkpoint 落库演示（部署形态证据，不碰 dev）
 python scripts/ablation_rrf_vs_dense.py       # RRF vs 纯 dense 消融（18 道 cite 题）
@@ -218,10 +218,11 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | E1–E4 | **评测驱动**：冻结业务库 + 冻结 183 题评测集（14 能力组×3 通道，全程序判分）+ 7 个语义取数工具 + 认证注入 | 同标尺 before/after：**0.1257 → 0.9617**（23→176/183） |
 | G4 | 双侧容错 + 故障注入 | 10/10 断言：DB_DOWN 成功率 1.00→0.00、熔断 OPEN、快速失败 P95 仍 115ms；主模型故障时自动换 qwen-flash **成功率仍 1.00** |
 | G5 | 多智能体 + 记忆 + 上下文工程：4 个配置级 preset、2 同步子代理 + 1 异步研究 graph、跨会话记忆、offload/清理/摘要三档预算、skills 渐进披露 | 15/15 断言 + 重启后记忆 1/1；异步跑着前台 4.7s 不卡；preset 工具面 19/18/11（G5 验收时点）且记忆不串 |
-| G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
+| G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载；2026-12-16 加固后隔离分两档（代码级五锁 + 部署容器级五行墙，wiki/10 §8） | **7/7 断言**（加固后复跑 g6-20261216-200659）：生成 22.2s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 75.2s 强杀引擎不崩、审计台账对账（成功笔 sha256 对上 + 超时失败入账） |
 | G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 18 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
 | — | 用户认证 JWT（wiki/13）：登录 / PBKDF2 口令 / 手写三段式 JWT / 零信任注入 / 用户管理页 | 7+7 JUnit 安全用例钉死（alg=none、篡改、过期、异密钥全拒）；评测 183 题真登录重跑 **0.9617 零回退** |
 | 阶段8 | 文档摄入增强（wiki/14）：上传白名单扩到 **md/txt/pdf/pptx/docx**（学生传老师课件做语料）；magic bytes 判型、PPT 演讲者备注提取、`【第N页】`页码锚引用溯源；解析在 engine（platform 只验身份/白名单/体积） | 8 页课件上传 chunks=4；问答终稿逐字含"【第3页】+ 1968 NATO"锚点；假 xlsx/坏 pdf 均 400 如实拒；E4 冒烟 8/8 + 全量 183 题 **0.9727**（败题与基线同一组已知残差，零回退） |
+| — | 并发加固（wiki/14 §14.7）：上传并发闸 Semaphore(2)→429+Retry-After、BM25 重建互斥锁（宁慢勿假）、embedding 重试壳（耗尽 503 绝不空结果）、登录 5/分/IP + 上传 10/分/用户限流 | 并发冒烟 **7/7**：闸满第 3 请求 429、双线程重建 peak=1、登录第 6 次/上传第 11 次 429+Retry-After；pytest 54 + JUnit 26 全绿 |
 
 评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 
@@ -262,7 +263,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 - 场景数据是 mock（冻结业务库 + 30 篇制度语料），但**工程与数字是真的**：所有验收数字可复跑复现。
 - 沙箱隔离分两档（2026-12-16 加固）：dev=进程级七条 + 代码级加固（Excel 公式拆弹 / PDF 动作扫描 / 资源墙 / 并发闸 / 审计台账），部署形态=容器级五行墙（no-new-privileges / cap_drop ALL / pids_limit / mem_limit / read_only）；**不声称内核级隔离**（无 gVisor/seccomp）。详见 [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) §8。
 - dev 形态管理端页面与部分只读 API 无鉴权（JWT 只覆盖 `/api/chat`、`/api/docs/**`、`/api/admin/**`）；`/api/threads/**` 知道 tid 可读。
-- 登录无限流；令牌无 refresh/吊销（ttl 12h，退出=清客户端）。
+- 限流与入库并发闸都是**单副本前提**的进程内实现（内存固定窗 / Semaphore），多副本上线须迁 Redis；令牌无 refresh/吊销（ttl 12h，退出=清客户端）。
 - RRF vs 纯 dense 消融 delta=0（30 篇语料下 BM25 腿无增量），如实记录不硬凹。
 - 部署镜像里 engine 跑的仍是 `langgraph dev` 服务器（官方 langgraph-api 生产镜像需 LangSmith 授权，超出教学项目范围）；无 CI/CD、多副本、负载均衡。
 

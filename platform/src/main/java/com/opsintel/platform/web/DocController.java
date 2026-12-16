@@ -37,10 +37,17 @@ public class DocController {
     /** 扩展名白名单：收什么格式是产品决策，写在门口（engine 还有一道 magic bytes 实物验证，两层防线）。 */
     private static final Set<String> ALLOWED_EXT = Set.of("md", "txt", "pdf", "pptx", "docx");
 
-    private final EngineClient engine;
+    /** 上传限流（P4，裁决 m11641）：每用户每分钟 10 篇。为什么按用户不按 IP：上传必须带令牌
+     *  （拦截器已验），身份比 IP 更稳（NAT 出口多用户共享 IP 会误伤）；10=正常批量灌库节奏
+     *  （ingest_corpus 30 篇也带 rebuild=false 节流），脚本爆破式上传当场 429。 */
+    static final int UPLOAD_LIMIT_PER_MINUTE = 10;
 
-    public DocController(EngineClient engine) {
+    private final EngineClient engine;
+    private final com.opsintel.platform.auth.RateLimiter rateLimiter;
+
+    public DocController(EngineClient engine, com.opsintel.platform.auth.RateLimiter rateLimiter) {
         this.engine = engine;
+        this.rateLimiter = rateLimiter;
     }
 
     /** 上传一份语料文档（md/txt/pdf/pptx/docx）；documentId 缺省用文件名去后缀（第1讲.pptx → 第1讲）。
@@ -54,6 +61,12 @@ public class DocController {
                            HttpServletRequest servletRequest)
             throws Exception {
         String userId = resolveUserId(userIdParam, servletRequest);
+        // P4 限流闸：先于白名单校验——被限的请求连文件字节都不读（省内存省 CPU，爆破成本转嫁等待）
+        if (!rateLimiter.tryAcquire("upload:" + userId, UPLOAD_LIMIT_PER_MINUTE)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "上传过于频繁（每用户每分钟最多 " + UPLOAD_LIMIT_PER_MINUTE + " 篇），请 "
+                            + rateLimiter.secondsUntilReset() + " 秒后再试");
+        }
         String filename = file.getOriginalFilename() == null ? "doc.md" : file.getOriginalFilename();
         if (!isAllowed(filename)) {
             // fail-loud 第一道闸：白名单外当场说清收了什么、拒了什么（不落到 engine 才报）
@@ -66,10 +79,13 @@ public class DocController {
             // 原始字节直接转发：platform 不解码不解析（判型解析在 engine extract.py，职责分层）
             return engine.ingestDocument(userId, threadId, docId, filename, file.getBytes(), rebuild).block();
         } catch (WebClientResponseException e) {
-            // engine 的 400（坏文件/扫描版/超上限）原样透传状态码与话术，不吞成 500——
-            // 用户看到的是"没有提取到任何文本"这种人话，而不是 Whitelabel 空壳错误页
-            throw new ResponseStatusException(HttpStatus.valueOf(e.getStatusCode().value()),
-                    "文档入库被拒：" + e.getResponseBodyAsString(), e);
+            // engine 的状态码原样透传不吞成 500：400（坏文件/扫描版/超上限）话术前缀"被拒"；
+            // 429（engine 并发闸满）/503（向量化依赖故障）前缀"暂不可行"——"拒"与"忙"是两种事实，
+            // 话术混用会让用户把依赖故障误读成自己文件有问题
+            int code = e.getStatusCode().value();
+            String prefix = (code == 429 || code == 503) ? "文档入库暂不可行：" : "文档入库被拒：";
+            throw new ResponseStatusException(HttpStatus.valueOf(code),
+                    prefix + e.getResponseBodyAsString(), e);
         }
     }
 

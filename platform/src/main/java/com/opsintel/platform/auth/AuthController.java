@@ -1,6 +1,7 @@
 package com.opsintel.platform.auth;
 
 import java.util.Map;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -8,6 +9,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 认证端点（阶段 7 加餐：JWT 登录认证，裁决 m09983）。
@@ -20,17 +23,26 @@ import org.springframework.web.bind.annotation.RestController;
  *   先问 me 再决定进工作台还是回登录页——避免"进了页面每个请求都 401"的烂体验。
  *
  * 入参/出参见各方法；失败统一 401 + {"error":"中文话术"}（与拦截器同构，前端只需认 error 字段）。
+ * 限流（P4，裁决 m11641）：login 按客户端 IP 固定窗口 5 次/分钟——演示账号是故意公开的弱密码
+ *   （裁决 m09983），无限流=任何人可无成本爆破；超额 429 + Retry-After（诚实报忙，不静默丢弃）。
+ *   为什么用 getRemoteAddr 而不解析 X-Forwarded-For：本项目无反代（单副本直连），
+ *   信任伪造头反而给爆破者换 key 的后门；真上反代时这里要跟着改（wiki/14 如实记录）。
  */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    /** 登录限流：每 IP 每分钟 5 次。为什么 5：正常人输错三次就停了，5 留了余量又让脚本爆破无利可图。 */
+    static final int LOGIN_LIMIT_PER_MINUTE = 5;
+
     private final AuthService authService;
     private final JwtService jwtService;
+    private final RateLimiter rateLimiter;
 
-    public AuthController(AuthService authService, JwtService jwtService) {
+    public AuthController(AuthService authService, JwtService jwtService, RateLimiter rateLimiter) {
         this.authService = authService;
         this.jwtService = jwtService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -39,11 +51,22 @@ public class AuthController {
     public record LoginRequest(String username, String password) {}
 
     /**
-     * 登录：口令正确 → 200 {token,userId,username,role,expiresAt}；否则 401 {error}。
+     * 登录：口令正确 → 200 {token,userId,username,role,expiresAt}；否则 401 {error}；
+     *   超频 → 429 {error} + Retry-After 头（限流在口令校验之前——被限的请求连 PBKDF2 都不跑，
+     *   爆破的成本转嫁给攻击者的等待，而不是我方的 21 万轮哈希 CPU）。
      * 为什么把口令错误映射 401 而不是 400：401 语义="你是谁我不认"，前端拦截 401 统一回登录页。
      */
     @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(@RequestBody LoginRequest req) {
+    public ResponseEntity<Map<String, Object>> login(@RequestBody LoginRequest req,
+                                                     HttpServletRequest servletRequest) {
+        String ip = servletRequest.getRemoteAddr();
+        if (!rateLimiter.tryAcquire("login:" + ip, LOGIN_LIMIT_PER_MINUTE)) {
+            long retryAfter = rateLimiter.secondsUntilReset();
+            return ResponseEntity.status(429)
+                    .header("Retry-After", String.valueOf(retryAfter))
+                    .body(Map.of("error", "登录尝试过于频繁（每 IP 每分钟最多 " + LOGIN_LIMIT_PER_MINUTE
+                            + " 次），请 " + retryAfter + " 秒后再试"));
+        }
         try {
             AuthService.LoginResult r = authService.login(req.username(), req.password());
             return ResponseEntity.ok(Map.of(

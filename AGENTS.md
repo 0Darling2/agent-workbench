@@ -28,7 +28,10 @@
 - 三契约：① MCP streamable HTTP（照教材仓库`app/agents/mcp/documentation.py:10-17`：
   tool_name_prefix=True、handle_tool_errors=True、gather(return_exceptions=True)）；
   ② 双向 REST 带 `X-Contract-Version`，DTO+契约测试先行；③ SSE 只经 platform 代理，engine 不对外。
-- 数据归属：platform 库=用户/注册/业务/评测/计费；engine 库=checkpoint+记忆(`agent_rules`)；Redis 登录态限流 vs 模型重试计数。
+- 数据归属：platform 库=用户/注册/业务/评测/计费；engine 库=checkpoint+记忆(`agent_rules`)。
+  Redis 是**设计期空头条目**（2026-12-16 全仓 grep 零代码引用核实）：限流实际=platform 内存
+  固定窗（§12 RateLimiter，单副本前提），模型重试计数=middleware 进程内；compose 里 redis
+  容器保留作部署形态空座，别在文档里再写"Redis 承担 X"除非代码真用了。
 - 容错分工：业务故障=Resilience4j(Java)；模型故障=middleware(Python)。不统一。
 - engine 启动必须 `--n-jobs-per-worker 5`（默认 1 堵异步子代理）。
 - 隔离：制度文档按 **user + document_id 两元**（用户裁决 m02936 去掉 thread 腿，聊天 thread 只管记忆/会话）；
@@ -195,7 +198,8 @@
   新增打 `/api/chat`、`/api/docs/**` 的脚本一律照此办理（AUTH_ACCOUNTS 缓存登录）。
 - 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、管理端及
   `/api/decisions|registry|billing|presets|artifacts` dev 开放（**用户管理除外**，需 admin 令牌）、
-  登录无限流、localStorage XSS dev 接受、停用不吊销在线令牌（ttl 12h 内仍有效）。
+  限流=内存固定窗**单副本前提**（登录 5/分/IP、上传 10/分/用户，§12；多副本上线须迁 Redis）、
+  localStorage XSS dev 接受、停用不吊销在线令牌（ttl 12h 内仍有效）。
 
 ## 11. 阶段8 约定（文档摄入增强，2026-12-16；裁决 m10991 方案A 双线故事 + m11005 格式白名单）
 
@@ -220,3 +224,22 @@
 - 依赖：engine/pyproject.toml `python-pptx>=1.0.2` / `python-docx>=1.2.0` / `pypdf>=7.4.0`
   （惰性导入，模块加载不付启动成本）；造样脚本 scripts/make_sample_lecture.py（8页4备注，
   第3页埋"软件危机/1968 NATO"锚点）。细节与冒烟证据 wiki/14-doc-ingest-phase8.md。
+
+## 12. 并发加固约定（2026-12-16；裁决 m11641 选 A1+A2，风险表与"不做"清单 wiki/14 §14.7）
+
+- **入库并发闸** `_INGEST_GATE=Semaphore(2)`（engine/app/rag/api.py）：超额立即 429+Retry-After
+  **不排队**（排队占满 uvicorn 工作线程会拖垮 /search 与对话链=本项目"雪崩"的真实形态）；
+  finally 必还名额（漏还=闸永久占死，比不限流更恶劣的沉默故障）。
+- **BM25 重建互斥锁** `_REBUILD_LOCK`（ingest.py）：整段持锁串行，排队 60s 超时抛
+  RebuildBusyError→503。**宁慢勿假**：跳过重建=本篇静默缺席 BM25 腿，不允许。
+- **embedding 重试壳** `call_with_retry`（embeddings.py）：首试+2 次退避(1s/2s)，耗尽抛
+  EmbedUnavailableError；ingest 与 search 两腿都走；api 层转 503；search_docs 工具转
+  "检索暂不可用"中文如实报——**绝不返回空串**（空结果会被模型说成"查无此文"=假事实）。
+- **限流** `RateLimiter`（platform auth 包，内存固定窗）：登录 5/分/IP、上传 10/分/用户，
+  429+Retry-After；限流闸在格式校验**之前**（被限请求不读文件字节）。**不用 Redis**：
+  §3 旧条目是设计期空头（零代码引用）；单副本边界与内存实现自洽，多副本上线迁 Redis INCR+EXPIRE。
+- **错误语义分层**：400=调用方能修 / 429=服务端忙 / 503=外部依赖不可用；三档全中文话术+下一步动作。
+- **缓存三问（击穿/穿透/雪崩）无土壤**：读路径无缓存层（索引即存储，无 TTL）；**禁止**为"防三问"
+  给读路径加缓存——30 篇毫秒级查询，加缓存=亲手引入那三个问题（wiki/14 §14.7 反面教材）。
+- 测试锚：engine/tests/test_rag_concurrency.py 7 用例 + RateLimiterTest 5 用例（假时钟钉窗口翻转、
+  8 线程×15 轰击放行数恰=限额）；pytest 54 / JUnit 26 全绿为提交门槛。

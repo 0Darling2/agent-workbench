@@ -18,6 +18,7 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 
 from app.mcp.client import call_mcp_tool, fetch_approval_token
+from app.rag.embeddings import EmbedUnavailableError
 from app.rag.retrieve import search as rag_search
 
 
@@ -29,7 +30,14 @@ def search_docs(query: str, config: RunnableConfig) -> str:
     他人文档查不到（user 腿独立承担越权防线）。config 参数由 langchain 自动注入，不进工具 schema。"""
     cfg = (config or {}).get("configurable") or {}
     user_id = cfg.get("user_id", "u_ops_alice")
-    result = rag_search(user_id, query, top_k=3)
+    # P3（裁决 m11641）：向量化重试耗尽时如实报"检索暂不可用"给模型转述——
+    # 为什么不让异常裸飞出工具：异常栈会被 ToolNode 截获成通用错误串，模型拿不到"稍后再试"
+    # 这类可转述的中文语义，容易向用户瞎解释；也绝不返回空串（空结果会被模型说成"查无此文"=假事实）。
+    try:
+        result = rag_search(user_id, query, top_k=3)
+    except EmbedUnavailableError:
+        return ("检索暂不可用：向量化服务重试后仍无响应（外部依赖故障，非无结果）。"
+                "请如实告知用户稍后再试，不得编造检索结果。")
     if not result["hits"]:
         return "检索结果为空：当前身份下无授权文档，或问题与语料无关。不得编造条文。"
     lines = [f"[{h['document_id']}] {h['text']}" for h in result["hits"]]
