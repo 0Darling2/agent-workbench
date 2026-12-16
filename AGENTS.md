@@ -60,7 +60,9 @@
 - checkpoint 形态（用户裁决 m00876）：公开 dev 服务器只落 `engine/.langgraph_api/*.pckl`（重启可恢复）；
   PG 落库属部署形态（阶段 7 已由 `scripts/pg_checkpoint_demo.py` 独立演示，无需 Docker）。G1 断言 3 = 重启恢复：
   `scripts/g1-check.ps1` → 重启 engine → `scripts/g1-recovery.ps1`。graph 禁自绑 checkpointer（langgraph-api 拒绝）。
-- GitHub：gh CLI 已装；每更新 commit+push；仓库先私有、阶段 7 包装后转公开（用户裁决 m00445）。
+- GitHub：gh CLI 已装；每更新 commit+push；仓库**已公开**（2026-12-16，完全体验收全绿后按用户授权执行，
+  m10600"项目是完全体就公开吧"+ m10621 选"你现在执行公开"，覆盖旧裁决 m00445）；
+  此后每次 commit 的内容与提交信息都按"对外可见"标准写。
 
 ## 5. 推进与沉淀
 
@@ -150,7 +152,10 @@
 - g1-check 断言 2 已从桩 marker 改为**真值 331**（E4 起 lookup_inventory 退役）；改评测口径时同步改验收脚本。
 - G7 交付物：`docs/guide/G7-一页数字表.md`（数字唯一出处，改动需带 eval/reports 落盘证据）、
   `docs/guide/演示脚本.md`（6 镜头+故障注入加映）、`docs/guide/JD对照表.md`（未做的配件如实标注）。
-- 仓库转公开是**用户动作**（裁决 m00445）：`gh repo edit --visibility public`，agent 不自行执行。
+- 仓库已于 2026-12-16 **转公开**：完全体验收 7 项全绿（门禁/评测 0.9617 零回退/小债落地/pytest 30+JUnit 18/
+  服务现役 331/门面整理/历史无敏感词）后，按用户授权执行 `gh repo edit --visibility public`
+  （m10600"项目是完全体就公开吧"+ m10621 选"你现在执行公开"，覆盖 m00445 的"用户动作"约定）。
+  演示视频仍是用户动作，可随时补录（docs/guide/演示脚本.md），不阻塞公开。
 
 ## 10. 认证约定（JWT，2026-12 上线；方案裁决 m09983，细节 docs/wiki/13-auth-jwt.md）
 
