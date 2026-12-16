@@ -10,7 +10,7 @@ Java 平台后端管业务、治理与评测资产 · Python LangGraph 引擎管
 [![Java](https://img.shields.io/badge/Java-17%20·%20Spring%20Boot%203.5-orange.svg)](platform/)
 [![Python](https://img.shields.io/badge/Python-3.13%20·%20LangGraph%201.2-green.svg)](engine/)
 [![Eval](https://img.shields.io/badge/Eval-183%20%E9%A2%98%20%C2%B7%20%E7%A8%8B%E5%BA%8F%E5%88%A4%E5%88%86-brightgreen.svg)](docs/guide/G7-一页数字表.md)
-[![Tests](https://img.shields.io/badge/Tests-pytest%2054%20%2B%20JUnit%2026-success.svg)](docs/wiki/11-stage7-packaging.md)
+[![Tests](https://img.shields.io/badge/Tests-pytest%2054%20%2B%20JUnit%2049-success.svg)](docs/wiki/11-stage7-packaging.md)
 
 </div>
 
@@ -27,7 +27,7 @@ Java 平台后端管业务、治理与评测资产 · Python LangGraph 引擎管
 | 故障韧性 | **DB 挂掉 P95 仍 115ms** | Resilience4j 熔断快速失败；主模型故障自动切 fallback，成功率仍 1.00 |
 | 多智能体 | **15/15 断言 · 前台 4.7s 不卡** | 异步深研后台跑，记忆跨重启、preset 间不串 |
 | 单任务成本 | **¥0.0097** | 计费网关微元整数账，7 次真实调用实测 |
-| 单元测试 | **pytest 54 + JUnit 26 全绿** | 单测抓到 chunking 死代码真 bug（修复后 30 篇语料切片逐字不变）；沙箱逃逸 6 用例、并发加固 7+5 用例钉死安全行为 |
+| 单元测试 | **pytest 54 + JUnit 49 全绿** | 单测抓到 chunking 死代码真 bug（修复后 30 篇语料切片逐字不变）；沙箱逃逸 6 用例、并发加固 7+5 用例、鉴权守卫 23 用例钉死安全行为 |
 
 **评测三原则**：程序判分（不靠 LLM 裁判）· 数据冻结（业务库与评测集带 SHA256 哈希，标准答案独立 SQL 复算）· 线上同路（评测走真实 agent 对话链，不为跑分改 prompt）。
 
@@ -222,7 +222,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 18 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
 | — | 用户认证 JWT（wiki/13）：登录 / PBKDF2 口令 / 手写三段式 JWT / 零信任注入 / 用户管理页 | 7+7 JUnit 安全用例钉死（alg=none、篡改、过期、异密钥全拒）；评测 183 题真登录重跑 **0.9617 零回退** |
 | 阶段8 | 文档摄入增强（wiki/14）：上传白名单扩到 **md/txt/pdf/pptx/docx**（学生传老师课件做语料）；magic bytes 判型、PPT 演讲者备注提取、`【第N页】`页码锚引用溯源；解析在 engine（platform 只验身份/白名单/体积） | 8 页课件上传 chunks=4；问答终稿逐字含"【第3页】+ 1968 NATO"锚点；假 xlsx/坏 pdf 均 400 如实拒；E4 冒烟 8/8 + 全量 183 题 **0.9727**（败题与基线同一组已知残差，零回退） |
-| — | 并发加固（wiki/14 §14.7）：上传并发闸 Semaphore(2)→429+Retry-After、BM25 重建互斥锁（宁慢勿假）、embedding 重试壳（耗尽 503 绝不空结果）、登录 5/分/IP + 上传 10/分/用户限流 | 并发冒烟 **7/7**：闸满第 3 请求 429、双线程重建 peak=1、登录第 6 次/上传第 11 次 429+Retry-After；pytest 54 + JUnit 26 全绿 |
+| — | 并发加固（wiki/14 §14.7）：上传并发闸 Semaphore(2)→429+Retry-After、BM25 重建互斥锁（宁慢勿假）、embedding 重试壳（耗尽 503 绝不空结果）、登录 5/分/IP + 上传 10/分/用户限流 | 并发冒烟 **7/7**：闸满第 3 请求 429、双线程重建 peak=1、登录第 6 次/上传第 11 次 429+Retry-After；pytest 54 + JUnit 49 全绿 |
 
 评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 

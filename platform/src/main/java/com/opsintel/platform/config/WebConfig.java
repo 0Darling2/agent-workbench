@@ -17,13 +17,19 @@ import com.opsintel.platform.auth.AuthInterceptor;
  *
  * 为什么用重定向而不是转发：静态资源走浏览器地址栏可见的真地址，刷新/收藏/相对路径资源加载都正常。
  *
- * 拦截器保护名单（addInterceptors）：只保护"身份承载"端点——
+ * 拦截器保护名单（addInterceptors）：只保护"身份承载/管理权在人"的端点——
  *   /api/chat（对话，身份进 configurable.user_id）与 /api/docs、/api/docs/**（上传/清单/重建，身份进隔离两元）；
  *   /api/admin/**（用户管理，裁决 m10281）也在名单——拦截器管认证（401），
  *   控制器内再验 role=admin 管授权（403），两级分工见 UserAdminController 类头。
+ *   2026-12-17 全量上锁：决策审批/台账（/api/decisions、/api/decisions/{id}/approve|reject）、
+ *   工具启停（/api/registry、/api/registry/{tool}/enabled）、故障注入（/api/debug/**）进名单，
+ *   与用户管理同款两级鉴权（401 拦截器 + 403 AdminGuard）；此前它们 dev 开放（wiki/13 §11 已同步）。
  * 为什么用白名单式 addPathPatterns 而不是拦所有再排除：本项目端点分两类（人用=要令牌；
- *   engine 内部通道=/mcp、/api/decisions/gate、/api/artifacts/{id}/publish=走契约头+HMAC 各有验法），
- *   保护名单短且稳定，正向列举比"全拦+长排除表"漏面小（wiki/13 有完整端点名单与理由）。
+ *   engine 内部通道=/mcp、/api/decisions/gate、/api/decisions/{id}/token、/api/registry/exposed、
+ *   /api/artifacts/{id}/publish=各自验契约头或 HMAC；其中 gate/token/exposed **只验版本头，不是密钥**
+ *   （可伪造，靠内网隔离，边界见 wiki/13 §11）），保护名单短且稳定，
+ *   正向列举比"全拦+长排除表"漏面小（wiki/13 有完整端点名单与理由）。
+ *   机器门端点（gate/token/exposed）刻意不进名单——engine 没有 JWT，靠控制器内 checkContract 验 X-Contract-Version。
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -50,7 +56,12 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         // JWT 验签：进门先核令牌，身份写 request attribute；验不过 401 直接挡回（AuthInterceptor 类头）
+        // 2026-12-17 全量上锁：人门端点（审批/台账/启停/故障注入）同款上锁；机器门（gate/token/exposed
+        // 与 /mcp、/api/artifacts/{id}/publish）仍走契约头/HMAC 不进名单——不在这里列，避免误拦 engine。
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/chat", "/api/docs", "/api/docs/**", "/api/admin/**");
+                .addPathPatterns("/api/chat", "/api/docs", "/api/docs/**", "/api/admin/**",
+                        "/api/decisions", "/api/decisions/*/approve", "/api/decisions/*/reject",
+                        "/api/registry", "/api/registry/*/enabled",
+                        "/api/debug/**");
     }
 }

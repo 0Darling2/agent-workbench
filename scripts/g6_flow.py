@@ -29,6 +29,9 @@ RESULTS: list[dict] = []
 # G6 全程 alice 一个身份（交付物链路按 thread/group 走，不涉跨用户）；演示账号=V9 种子（仅本地 dev）。
 AUTH_USERNAME, AUTH_PASSWORD = "alice", "alice123"
 _token: str = ""
+# 全量上锁（2026-12-17，wiki/13 §11）：approve 属"人门"，需 admin 令牌（alice 令牌恒 403）。
+ADMIN_USERNAME, ADMIN_PASSWORD = "admin", "admin123"
+_admin_token: str = ""
 
 
 async def login(client: httpx.AsyncClient) -> str:
@@ -40,6 +43,17 @@ async def login(client: httpx.AsyncClient) -> str:
         r.raise_for_status()
         _token = r.json()["token"]
     return _token
+
+
+async def admin_login(client: httpx.AsyncClient) -> str:
+    """admin 真登录取 JWT（人门端点：审批/台账/启停/故障注入/用户管理）。"""
+    global _admin_token
+    if not _admin_token:
+        r = await client.post(f"{PLATFORM}/api/auth/login",
+                              json={"username": ADMIN_USERNAME, "password": ADMIN_PASSWORD}, timeout=30)
+        r.raise_for_status()
+        _admin_token = r.json()["token"]
+    return _admin_token
 
 
 def record(name: str, passed: bool, detail: str) -> None:
@@ -141,7 +155,8 @@ async def main() -> int:
 
         # ---------- 断言4：批准后真能下载且字节一致 ----------
         await client.post(f"{PLATFORM}/api/decisions/{decision_id}/approve",
-                          json={"decided_by": "u_admin"}, timeout=60)
+                          headers={"Authorization": f"Bearer {await admin_login(client)}"},
+                          json={}, timeout=60)
         r_pub = await client.post(f"{PLATFORM}/api/artifacts/{group}/publish",
                                   json={"requested_by": "u_ops_alice", "decision_id": decision_id}, timeout=60)
         pub = r_pub.json()

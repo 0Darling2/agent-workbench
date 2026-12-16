@@ -54,8 +54,11 @@ async def fetch_approval_token(decision_id: str) -> str:
     为什么单独一个函数：把"取令牌"这条后端通道与"调 MCP 工具"分开，职责清晰；
       令牌只在 engine 进程内流转（取到→塞进 create_ticket 的 approval_token 参数→核销），不进模型上下文。
     失败语义：平台返回非 200（未批准/已用/过期）时 raise_for_status 抛错，由包装工具捕获后如实告知模型。
+    机器门（2026-12-17 全量上锁）：platform 该端点验契约② X-Contract-Version=1，不带 400——机器通道
+      靠契约头而不是 JWT（engine 没有用户令牌）。
     """
     async with httpx.AsyncClient(timeout=10) as http:
-        resp = await http.get(f"{PLATFORM_BASE_URL}/api/decisions/{decision_id}/token")
+        resp = await http.get(f"{PLATFORM_BASE_URL}/api/decisions/{decision_id}/token",
+                              headers={"X-Contract-Version": "1"})
         resp.raise_for_status()
         return resp.json()["token"]

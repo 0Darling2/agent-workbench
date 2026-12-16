@@ -37,7 +37,10 @@ AUTH_ACCOUNTS = {
     "u_ops_alice": ("alice", "alice123"),
     "u_wh_bob": ("bob", "bob123"),
     "u_fin_carol": ("carol", "carol123"),
+    # 全量上锁（2026-12-17，wiki/13 §11）：审批/台账是"人门"，需 admin 令牌；gate 是"机器门"，需契约头
+    "u_admin": ("admin", "admin123"),
 }
+CONTRACT = {"X-Contract-Version": "1"}
 _tokens: dict[str, str] = {}
 
 
@@ -300,7 +303,8 @@ async def assertion5_replan(client: httpx.AsyncClient) -> None:
     _, ptext, _ = await chat(client,
         f"请把后台任务 {task_id} 的计划改成：改为统计华东仓滞销排行前五 SKU 的件数。"
         "请调用 replan 工具修改正在运行的计划。", thread=tid)
-    rows = (await client.get(f"{PLATFORM}/api/decisions", timeout=30)).json()
+    adm = {"Authorization": f"Bearer {await login(client, 'u_admin')}"}
+    rows = (await client.get(f"{PLATFORM}/api/decisions", headers=adm, timeout=30)).json()
     pending = [r for r in rows if r.get("tool_name") == "replan" and r.get("status") == "pending"]
     ok_a = bool(pending) and any(k in (ptext or "") for k in ("审批", "待审批", "单号", "APPROVAL"))
     record("5a replan 首报待审批并入台账", ok_a,
@@ -315,17 +319,17 @@ async def assertion5_replan(client: httpx.AsyncClient) -> None:
     new_plan = args.get("new_plan", "")
 
     await client.post(f"{PLATFORM}/api/decisions/{did}/approve",
-                      json={"decided_by": "u_admin"}, timeout=30)
+                      headers=adm, json={}, timeout=30)
     _, rtext, _ = await chat(client,
         f"审批已批准（单号 {did}）。请重试 replan：task_id={task_id}，"
         f"new_plan 逐字为：{new_plan!r}，并带上 decision_id={did}。", thread=tid)
-    rows2 = (await client.get(f"{PLATFORM}/api/decisions", timeout=30)).json()
+    rows2 = (await client.get(f"{PLATFORM}/api/decisions", headers=adm, timeout=30)).json()
     mine = [r for r in rows2 if r["decision_id"] == did]
     ok_b = any(r.get("status") == "used" for r in mine) and "APPROVAL_REQUIRED" not in (rtext or "")
     record("5b 批准后重试成功且通行证核销", ok_b,
            f"台账状态={[r.get('status') for r in mine]} 回答={(rtext or '')[:140]}")
 
-    bad = (await client.post(f"{PLATFORM}/api/decisions/gate",
+    bad = (await client.post(f"{PLATFORM}/api/decisions/gate", headers=CONTRACT,
                              json={"tool_name": "replan", "args": "not-a-map"}, timeout=30)).json()
     ok_c = bad.get("status") == "DENIED" and "JSON 对象" in str(bad.get("message"))
     record("5c gate 非对象 args 返结构化 DENIED", ok_c, f"返回={bad}")

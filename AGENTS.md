@@ -178,26 +178,38 @@
 - 口令：PBKDF2-HMAC-SHA256，210 000 轮 + 16B 随机盐，格式自描述 `pbkdf2$210000$saltB64$hashB64`；
   登录失败统一话术"用户名或密码错误"（防枚举）；verify 常数时间比较。
 - 拦截面（WebConfig **白名单式正向列举**）：`/api/chat`、`/api/docs`、`/api/docs/**`、`/api/admin/**` →
-  AuthInterceptor 验 Bearer，失败 401 JSON（显式 UTF-8，不给 500）。engine 机器通道
-  （`/mcp`、`/api/decisions/gate`、`/api/artifacts/{id}/publish`）走契约头+HMAC，**不进名单**。
+  AuthInterceptor 验 Bearer，失败 401 JSON（显式 UTF-8，不给 500）。
+  **2026-12-17 全量上锁**（反转此前"decisions/registry/debug dev 开放"的决定，wiki/13 §11）：
+  人门端点 `/api/decisions`、`/api/decisions/{id}/approve|reject`、`/api/registry`、
+  `/api/registry/{tool}/enabled`、`/api/debug/**` 进拦截器名单（无令牌 401）+ 控制器内
+  `AdminGuard.requireAdmin`（role≠admin → 403）；管理端这几个 tab 需先 admin 登录。
+  engine 机器通道（`/mcp`、`/api/decisions/gate`、`/api/decisions/{id}/token`、`/api/registry/exposed`、
+  `/api/artifacts/{id}/publish`）走契约② `X-Contract-Version: 1`（缺失/不对 400）+HMAC，**不进名单**。
 - 用户管理（裁决 m10281，两级鉴权）：拦截器管认证（401）+ `UserAdminController` 内验
   role=admin 管授权（403）；建账号服务端生成 PBKDF2 哈希（前端只发明文）；停用=V10
   `disabled` 软开关（登录被拒、历史数据完好、可逆），停用账号登录话术与密码错同款（防枚举）；
-  不能停用自己（防自锁）；`opsintel.auth.enabled=false` 时用户管理恒 403（破坏性操作不开免令牌后门）。
+  不能停用自己（防自锁）；`opsintel.auth.enabled=false` 时用户管理恒 403（破坏性操作不开免令牌后门；
+  全量上锁后决策审批/启停/故障注入/列台账同纪律——恒 403）。
 - **零信任注入**：Controller 一律 `request.getAttribute(AuthInterceptor.ATTR_USER_ID)` 优先；
   body/表单 userId 仅作 `opsintel.auth.enabled=false` 时回退（全局应急阀，非选择性绕过）。
   DocController 两者都无 → 400（不静默缺省 alice，防串门）。
+  审批人同理：`DecisionController` 的 approve/reject 只取 `authUsername` 写入 `decided_by`，
+  不再采信请求体 `decided_by`（管理员登录后也能在 body 填任意名字=审计可伪造；2026-12-17 补强）。
 - 密钥三分离：`opsintel.auth.secret`（env `OPSINTEL_AUTH_SECRET`）/ 审批通行证 / 产物下载 HMAC 互不复用；
   ttl 12h，无 refresh/吊销（退出=清客户端，边界如实）。
 - JWT 手写三段式零依赖（~40 行）：`alg` 必须逐字 `HS256`（堵 alg=none）、HmacSHA256 现取实例、
   `MessageDigest.isEqual` 常数时间验签、过期/篡改/异密钥统一"令牌无效或已过期"；
   安全行为由 JwtServiceTest 7 用例钉死（改动必须保持全绿）。
 - 评测/harness 与门户**同路真登录，不开后门**：run_eval_v2 / e4_smoke / g5_flow / g6_flow /
-  g4_fault_injection / ingest_corpus / g1-check.ps1 全部先 login 带 Bearer；越权用例 = bob 真令牌；
-  ingest 按文档 owner 各自登录、批末 rebuild 用 admin；e4_smoke 断言 8 = 无令牌必须 401。
-  新增打 `/api/chat`、`/api/docs/**` 的脚本一律照此办理（AUTH_ACCOUNTS 缓存登录）。
-- 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、管理端及
-  `/api/decisions|registry|billing|presets|artifacts` dev 开放（**用户管理除外**，需 admin 令牌）、
+  g4_fault_injection / g3_flow / concurrency_test / ingest_corpus / g1-check.ps1 全部先 login 带 Bearer；
+  越权用例 = bob 真令牌；ingest 按文档 owner 各自登录、批末 rebuild 用 admin；e4_smoke 断言 8 = 无令牌必须 401。
+  涉及人门端点（approve/list/registry 启停/debug fault）的 harness 另用 admin 真登录（g3/g4/g5/g6/
+  concurrency_test 均已加 admin 令牌）；调 gate/token/exposed 的机器门调用带 `X-Contract-Version: 1`
+  （engine 侧 client.py/replan.py/registry.py 与 g3/g5、admin app.js 已同步）。
+  新增打 `/api/chat`、`/api/docs/**`、人门端点的脚本一律照此办理（AUTH_ACCOUNTS 缓存登录）。
+- 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、
+  `/admin/**` 静态页与 `/api/billing`（读）/`/api/presets`/`/api/eval`/`/api/artifacts/**` 查询仍开放、
+  `X-Contract-Version` 是版本头**不是密钥**（机器门只挡"没按契约走的调用"，不挡伪造头）、
   限流=内存固定窗**单副本前提**（登录 5/分/IP、上传 10/分/用户，§12；多副本上线须迁 Redis）、
   localStorage XSS dev 接受、停用不吊销在线令牌（ttl 12h 内仍有效）。
 
@@ -242,4 +254,4 @@
 - **缓存三问（击穿/穿透/雪崩）无土壤**：读路径无缓存层（索引即存储，无 TTL）；**禁止**为"防三问"
   给读路径加缓存——30 篇毫秒级查询，加缓存=亲手引入那三个问题（wiki/14 §14.7 反面教材）。
 - 测试锚：engine/tests/test_rag_concurrency.py 7 用例 + RateLimiterTest 5 用例（假时钟钉窗口翻转、
-  8 线程×15 轰击放行数恰=限额）；pytest 54 / JUnit 26 全绿为提交门槛。
+  8 线程×15 轰击放行数恰=限额）；pytest 54 / JUnit 49 全绿为提交门槛。

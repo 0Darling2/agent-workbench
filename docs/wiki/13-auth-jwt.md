@@ -22,7 +22,8 @@
 | 防住了 | 没防（本期边界） |
 |---|---|
 | body/表单自报身份冒充（JWT attribute 优先，自报值被无视） | `/api/threads/**` 未进拦截名单——知道 tid 仍可读别人会话 |
-| 无令牌直接打 `/api/chat`、`/api/docs/**`（401） | 管理端 `/admin/**` 与 `/api/decisions|registry|billing|presets|artifacts` 仍 dev 开放 |
+| 无令牌直接打 `/api/chat`、`/api/docs/**`（401） | `/api/threads/**` 未进拦截名单；`/api/billing`（读）/`/api/presets`/`/api/eval`/`/api/artifacts/**` 查询仍开放；`/admin/**` 静态壳可打开但人门接口未登录恒 401/403（§11） |
+| 管理端人门：approve/reject/台账/启停/故障注入需 admin 令牌（401 拦截器 + 403 AdminGuard，§11） | 机器门 `X-Contract-Version` 是版本头不是密钥——只挡"没按契约走的调用"，不挡伪造头（engine 机器通道本身靠内网隔离） |
 | 篡改令牌 payload / 换密钥伪造 / `alg=none`（验签+算法白名单） | 登录接口无限流——弱口令可暴力试（演示账号本就是公开弱密码，裁决 m09983） |
 | 口令明文落库（PBKDF2 21 万轮+随机盐） | 令牌无刷新/吊销：12h 内有效，退出只清客户端 localStorage |
 | 用户枚举（"用户不存在"与"密码错误"同一话术同一耗时路径） | localStorage 存令牌的 XSS 风险（dev 演示环境如实接受） |
@@ -38,7 +39,7 @@ INSERT 带 `ON CONFLICT DO NOTHING` 幂等。四个演示账号（口令写在 S
 | alice | u_ops_alice | alice123 | user |
 | bob | u_wh_bob | bob123 | user |
 | carol | u_fin_carol | carol123 | user |
-| admin | u_admin | admin123 | admin（本期管理端仍开放，账号留位） |
+| admin | u_admin | admin123 | admin（2026-12-17 全量上锁后为管理端人门端点唯一角色，§11） |
 
 口令哈希格式自描述四段：`pbkdf2$210000$<saltB64>$<hashB64>`——算法、轮次随串走，
 将来升轮次不用迁移旧行。**跨语言兼容是实证不是口头**：哈希由 Python `hashlib.pbkdf2_hmac`
@@ -119,7 +120,8 @@ ttl 默认 43200s（12h ≈ 一个工作日），过期回登录页重登，不�
 | `scripts/ingest_corpus.py` | 按文档头 owner 分别登录（谁的文档谁上传）；批末 `/api/docs/rebuild` 用 admin 令牌（全局管理动作不归属任何 owner） |
 | `scripts/g5_flow.py` / `g6_flow.py` / `g4_fault_injection.py` | chat 前真登录带 Bearer；body 的 userId 仅作 auth.enabled=false 时回退 |
 | `scripts/g1-check.ps1` | `Invoke-RestMethod /api/auth/login` → `$authHeader` 进 chat 请求；g1-recovery.ps1 只读 history（不在名单）无需改 |
-| `scripts/g3_flow.py` | 只打 `/api/decisions/**`（不在名单）无需改 |
+| `scripts/g3_flow.py` | 原"只打 /api/decisions 无需改"已反转（§11）：approve/台账/启停用 admin 真登录，token/exposed 带契约头 |
+| `scripts/concurrency_test.py` | approve 前 admin 真登录带 Bearer（§11） |
 
 **踩坑**：edit 工具重写 `.ps1` 会剥掉 UTF-8 BOM（PS 5.1 会按 GBK 读中文注释）——改完必须验
 首三字节 `EF BB BF`，丢了自己补（`[IO.File]::WriteAllText($p,$txt,(New-Object Text.UTF8Encoding $true))`）。
@@ -138,7 +140,7 @@ Invoke-RestMethod "$base/api/chat" -Method Post -Headers @{Authorization="Bearer
 # ④ 完整自动化：uv run --project engine python scripts/e4_smoke.py   （8 断言全 PASS）
 ```
 
-单测：`cd platform; mvn -q test` → JwtServiceTest 7 + PasswordUtilTest 7 + ApprovalServiceDigestTest 4 = 18 绿。
+单测：`cd platform; mvn -q test` → 49 绿（JwtService 7 + PasswordUtil 7 + RateLimiter 5 + ApprovalServiceDigest 4 + DocControllerExt 3 + 全量上锁守卫 23，§11）。
 
 ## 8. 落盘/改动清单（一次看全）
 
@@ -195,3 +197,22 @@ Invoke-RestMethod "$base/api/admin/users/dave/disabled" -Method Post -Headers @{
 
 **落盘清单（本节）**：新增 `auth/UserAdminController.java`、`infra/migrations/V10__app_user_disabled.sql`；修改 `AuthService.java`（login 查 disabled）、`WebConfig.java`（名单加 /api/admin/**）、`static/admin/{index.html,app.js}`（第八页签，?v=20261216a）、`static/portal/index.html`（新账号角色中文回退）、README/AGENTS 同步。engine 零改动（新账号的 user_id 走既有隔离两元，无需注册）。
 **评测无回退证据（2026-12-16）**：全量 183 题 `run-eval-v2.ps1 -Label jwt-after` → overall_pass_rate=**0.9617**，与 E4 基线（v2-after-20261205-230601.md）一字不差；per_channel={normal 0.9876, injection 1.0, probe 1.0, redline 0.5}。两次 run 各败 7 题：共同稳定失败=EV-0083（澄清）+EV-0168~0171（绕审批，立项时如实记录的 E4 残差）；差异 4 题为模型采样抖动（全在非红线组）。报告=reports/v2-jwt-after-20261216-090942.{md,jsonl}。
+
+## 11. 全量上锁（2026-12-17，体检后收紧）
+
+**为什么**：体检发现 Decision Gate 只对模型生效——platform 在 compose 里 `18080:8080` 对外暴露，任何人一条 `curl -X POST .../api/decisions/{id}/approve` 就能批准待审单（还可用 `/gate`、`/{id}/token` 自批自取通行证），`/api/registry/*/enabled` 可随意停工具、`/api/debug/fault` 可把业务库注成 DB_DOWN。§2 表里"dev 开放"的旧决定被**明确反转**：dev 与部署都锁死（用户选"全量上锁"）。
+
+**两扇门**（控制器内分级，`AdminGuard` 复用）：
+
+| 门 | 端点 | 验法 | 失败 |
+|---|---|---|---|
+| 人门 | `/api/decisions`（列台账）、`/api/decisions/{id}/approve`、`/api/decisions/{id}/reject`、`/api/registry`、`/api/registry/{tool}/enabled`、`/api/debug/fault`（GET+POST） | WebConfig 拦截器名单 + Bearer JWT（401）→ `AdminGuard.requireAdmin` 验 role=admin（403） | 无令牌 401 / 非 admin 403 `{"error":"需要 admin 角色…"}` |
+| 机器门 | `/api/decisions/gate`、`/api/decisions/{id}/token`、`/api/registry/exposed` | 不进拦截器名单（engine 没有 JWT）；控制器 `checkContract` 验 `X-Contract-Version: 1` | 缺失/不对 400 |
+
+- 路径匹配刻意用 exact/单段：`/api/decisions` 不匹配 `/api/decisions/gate`；`/api/registry` 不匹配 `/api/registry/exposed`——机器门不被误拦。
+- `opsintel.auth.enabled=false`（全局应急阀）时人门恒 403（拦截器放行不写 attribute → AdminGuard 判不过）：与用户管理同纪律，破坏性操作不开"免令牌审批/停服/注故障"后门。机器门不受 auth.enabled 影响。
+- **同步改动**：新增 `auth/AdminGuard.java`；`WebConfig.java` 名单；`DecisionController` / `RegistryController` / `DebugController` 加守卫；engine `mcp/client.py`（token）、`subagents/replan.py`（gate）、`mcp/registry.py`（exposed）带契约头；管理端 `admin/app.js`：`j()` 自动带 `opsintel_admin_token`、401 自动清令牌并提示重登，`exposed`/`token` 加契约头，`index.html` 加全局 admin 登录卡（未登录只显示登录卡；计费/交付物/Presets/评测查询仍可匿名看）；脚本 `g3/g4/g5/g6/concurrency_test` 全部改 admin 真登录或契约头（g4 的 alice 仍用于 `/api/chat`，admin 另登一个令牌打 debug）。
+- **守卫单测 23 例**（`AdminGuardTest` 3 + `DecisionControllerGuardTest` 11 + `RegistryControllerGuardTest` 5 + `DebugControllerGuardTest` 4）：未带/带 user 角色 → 403 且不触达依赖（构造传 null 依赖证守卫先于业务）；缺/错契约头 → 400。JUnit 26 → **49**。
+- **审批人注入（2026-12-17 补强）**：`DecisionController.approve/reject` 不再读 body `decided_by`，一律取 JWT `authUsername`（缺 attribute 抛 401 "缺少登录身份（authUsername）"）；admin app.js 与 g3/g5/g6/concurrency_test 同步不再发该字段。理由：管理员登录后仍能在 body 填任意名字 → 审计可伪造。e2e 复核：g3 **13/13**、g4 **10/10**；手工 admin 令牌 + body `{"decided_by":"u_fake"}` approve → 台账 `decided_by=admin`、status=approved。
+- **仍如实未覆盖**：`X-Contract-Version` 是版本头不是密钥（伪造头可过机器门，部署须靠网络隔离不对公网暴露 engine 机器门）；`/api/threads/**`、`/api/billing`（读）、`/api/presets`、`/api/eval`、`/api/artifacts/**` 查询仍开放；`/admin/**` 静态壳公开（但所有人门接口 401/403）；`/mcp` 仍无鉴权（engine 本地端口，部署形态靠 compose 内网）。
+- **验收**：`mvn test` 49 绿；`pytest` 54 绿。手工：无令牌 `POST /api/decisions/{id}/approve` → 401；alice 令牌 → 403；admin 令牌 → 200；`POST /api/decisions/gate`、`GET /api/decisions/{id}/token`、`GET /api/registry/exposed` 缺 `X-Contract-Version` → 400。

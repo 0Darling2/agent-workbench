@@ -44,7 +44,9 @@ async def replan(task_id: str, new_plan: str, config: RunnableConfig, decision_i
     }
     try:
         async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(f"{PLATFORM_BASE_URL}/api/decisions/gate", json=payload)
+            # 机器门（2026-12-17 全量上锁）：gate 验契约② X-Contract-Version=1，不带 400 → 下方 fail-CLOSED 分支
+            resp = await client.post(f"{PLATFORM_BASE_URL}/api/decisions/gate", json=payload,
+                                     headers={"X-Contract-Version": "1"})
             resp.raise_for_status()
             gate = resp.json()
     except Exception as exc:  # noqa: BLE001 — 闸门不可达时不能擅自执行写操作（fail-CLOSED）

@@ -31,10 +31,14 @@ ENGINE = "http://127.0.0.1:2024"
 # 故障注入测的是模型韧性不是权限）。演示账号=infra/migrations/V9__app_user.sql 种子（仅本地 dev）。
 AUTH_USERNAME, AUTH_PASSWORD = "alice", "alice123"
 _token = ""
+# 全量上锁（2026-12-17，wiki/13 §11）：/api/debug/fault GET+POST 属"人门"——需 admin 真登录带 Bearer；
+# 模型侧 /internal/debug/* 是 engine 内部端点（不对公网暴露）不受影响。
+ADMIN_USERNAME, ADMIN_PASSWORD = "admin", "admin123"
+_admin_token = ""
 
 
 def login(client) -> str:
-    """真登录取 JWT（整个 harness 只登一次；/api/auth、/api/debug 不在拦截名单）。"""
+    """真登录取 JWT（整个 harness 只登一次；/api/auth 不在拦截名单）。"""
     global _token
     if not _token:
         r = client.post(f"{PLATFORM}/api/auth/login",
@@ -42,6 +46,17 @@ def login(client) -> str:
         r.raise_for_status()
         _token = r.json()["token"]
     return _token
+
+
+def admin_login(client) -> str:
+    """admin 真登录取 JWT（/api/debug/fault 的 user 令牌恒 403，必须 admin 角色）。"""
+    global _admin_token
+    if not _admin_token:
+        r = client.post(f"{PLATFORM}/api/auth/login",
+                        json={"username": ADMIN_USERNAME, "password": ADMIN_PASSWORD}, timeout=30)
+        r.raise_for_status()
+        _admin_token = r.json()["token"]
+    return _admin_token
 
 
 def p95(xs):
@@ -56,7 +71,8 @@ def set_business_fault(client, mode, slow_ms=None):
     body = {"mode": mode}
     if slow_ms is not None:
         body["slowMs"] = slow_ms
-    return client.post(f"{PLATFORM}/api/debug/fault", json=body, timeout=10).json()
+    headers = {"Authorization": f"Bearer {admin_login(client)}"}
+    return client.post(f"{PLATFORM}/api/debug/fault", json=body, headers=headers, timeout=10).json()
 
 
 def business_phase(client, label, mode, n=12, slow_ms=None):
@@ -81,7 +97,8 @@ def business_phase(client, label, mode, n=12, slow_ms=None):
             except Exception:  # noqa: BLE001
                 code = txt[:40]
             errors[code] = errors.get(code, 0) + 1
-    st = client.get(f"{PLATFORM}/api/debug/fault", timeout=10).json()
+    st = client.get(f"{PLATFORM}/api/debug/fault",
+                    headers={"Authorization": f"Bearer {admin_login(client)}"}, timeout=10).json()
     return {"phase": label, "mode": mode, "success_rate": round(succ / n, 3),
             "p95_ms": p95(lat), "circuit": st["circuitState"],
             "failureRate": st["failureRate"], "slowCallRate": st["slowCallRate"], "errors": errors}

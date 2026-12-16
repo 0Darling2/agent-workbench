@@ -10,9 +10,10 @@ import org.springframework.web.servlet.HandlerInterceptor;
 /**
  * JWT 认证拦截器（阶段 7 加餐：JWT 登录认证，裁决 m09983）。
  *
- * 职责：受保护端点（WebConfig 注册的 /api/chat、/api/docs、/api/docs/**）进门先验令牌：
+ * 职责：受保护端点进门先验令牌。名单由 WebConfig 维护：/api/chat、/api/docs、/api/docs/**、
+ *   /api/admin/**，以及 2026-12-17 全量上锁的决策审批/台账、工具启停、故障注入端点（wiki/13 §11）：
  *   验签通过 → 把身份写进 request attribute（authUserId/authUsername/authRole），
- *   Controller 从 attribute 取 userId——**这就是"服务端不再信请求体 userId"的落点**；
+ *   Controller 从 attribute 取 userId/username——**这就是"服务端不再信请求体身份"的落点**；
  *   验不过 → 401 JSON 直接挡回，Controller 根本不会执行。
  *
  * 为什么用 HandlerInterceptor 而不是 Filter：能拿到 Spring MVC 的路径匹配（addPathPatterns），
@@ -57,7 +58,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             JwtService.Claims c = jwtService.verify(auth.substring("Bearer ".length()).trim());
             request.setAttribute(ATTR_USER_ID, c.userId());   // 业务身份串，下游 configurable.user_id 的唯一来源
             request.setAttribute(ATTR_USERNAME, c.username()); // 登录名（日志/审计用）
-            request.setAttribute(ATTR_ROLE, c.role());         // 角色（本期只透传不鉴权）
+            request.setAttribute(ATTR_ROLE, c.role());         // 角色：AdminGuard/UserAdminController 据此做 admin 授权
             return true;
         } catch (Exception e) {
             deny(response, "令牌无效或已过期，请重新登录");

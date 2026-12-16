@@ -28,8 +28,13 @@ async def main():
         decision_id = d["decision_id"]
         print("decision_id =", decision_id)
 
-        # 2 人工批准
-        ap = await client.post(f"{PLATFORM}/api/decisions/{decision_id}/approve", json={"decided_by": "u_admin"})
+        # 2 人工批准（全量上锁后 approve 属"人门"：需 admin 真登录令牌，演示账号=V9 种子）
+        lr = await client.post(f"{PLATFORM}/api/auth/login",
+                               json={"username": "admin", "password": "admin123"})
+        lr.raise_for_status()
+        ap = await client.post(f"{PLATFORM}/api/decisions/{decision_id}/approve",
+                               headers={"Authorization": f"Bearer {lr.json()['token']}"},
+                               json={})
         ap.raise_for_status()
         # 3 取一次通行证（5 个并发共用同一张）
         token = await fetch_approval_token(decision_id)

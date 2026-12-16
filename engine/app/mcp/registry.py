@@ -33,7 +33,9 @@ async def refresh_enabled() -> set[str]:
     global _enabled_mcp
     try:
         async with httpx.AsyncClient(timeout=10) as http:
-            resp = await http.get(f"{PLATFORM_BASE_URL}/api/registry/exposed")
+            # 机器门（2026-12-17 全量上锁）：exposed 验契约② X-Contract-Version=1，不带 400
+            resp = await http.get(f"{PLATFORM_BASE_URL}/api/registry/exposed",
+                                  headers={"X-Contract-Version": "1"})
             resp.raise_for_status()
             _enabled_mcp = set(resp.json())
     except Exception as exc:  # noqa: BLE001 — 刷新失败不该中断服务，保留旧值

@@ -9,6 +9,9 @@
  *   危险动作（拒绝/停用/注入故障）先过自定义确认框，防手滑。
  * - 决策台账/总览 15s 自动静默刷新：待批是时效性数据（通行证 600s 过期，晚看到=晚处理）。
  * - 评测读接口带 X-Contract-Version:1（契约②，EvalController 读写路径都验）。
+ * - 2026-12-17 全量上锁：决策审批/台账、工具启停、故障注入、用户管理均需 admin 令牌
+ *   （拦截器 401 + 控制器 role=admin 403）；j() 自动挂 adminToken，未登录时顶部亮登录卡。
+ *   机器门 exposed/token 带 X-Contract-Version:1（契约头，不走 JWT）。
  */
 const { createApp } = Vue;
 
@@ -39,7 +42,7 @@ createApp({
       ],
       tab: 'overview',
       // 各 tab 数据
-      decisions: [], decidedBy: 'u_admin',
+      decisions: [],
       registry: [], exposed: [],
       billing: null, usageRows: [],
       presets: [],
@@ -89,10 +92,20 @@ createApp({
   },
 
   methods: {
-    /** 统一 fetch 包装：非 2xx 抛错（错误信息进 toast），JSON 自动解析。 */
+    /** 统一 fetch 包装：非 2xx 抛错（错误信息进 toast），JSON 自动解析。
+     *  adminToken 存在时自动挂 Authorization（决策/注册表/故障注入/用户管理已全量上锁）；
+     *  401 且不是登录请求本身 → 清登录态并提示先登录（顶部登录卡随之出现）。 */
     async j(url, opts) {
-      const r = await fetch(url, opts);
+      const o = { ...(opts || {}) };
+      const headers = { ...(o.headers || {}) };
+      if (this.adminToken && !headers.Authorization) headers.Authorization = 'Bearer ' + this.adminToken;
+      o.headers = headers;
+      const r = await fetch(url, o);
       if (!r.ok) {
+        if (r.status === 401 && url !== '/api/auth/login') {
+          this.adminLogout();
+          throw new Error('需要 admin 登录：请先用 admin 账号登录管理端');
+        }
         let detail = '';
         try { detail = JSON.stringify(await r.json()).slice(0, 200); } catch (e) { /* 无 body 就算了 */ }
         throw new Error(`${url} → HTTP ${r.status} ${detail}`);
@@ -137,7 +150,7 @@ createApp({
       const [dec, reg, exp, bill, usage, arts, evals] = await Promise.all([
         this.j('/api/decisions').catch(() => []),
         this.j('/api/registry').catch(() => []),
-        this.j('/api/registry/exposed').catch(() => []),
+        this.j('/api/registry/exposed', { headers: { 'X-Contract-Version': '1' } }).catch(() => []),
         this.j('/api/billing/summary').catch(() => null),
         this.j('/api/billing/usage?limit=6').catch(() => []),
         this.j('/api/artifacts').catch(() => []),
@@ -156,11 +169,8 @@ createApp({
         if (!ok) return;
       }
       try {
-        const r = await this.j(`/api/decisions/${id}/${action}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decided_by: this.decidedBy }),
-        });
+        // 审批人由后端从 admin 令牌写入的登录名取（不再由前端/请求体自报）
+        const r = await this.j(`/api/decisions/${id}/${action}`, { method: 'POST' });
         this.toast(`决策 ${id.slice(0, 8)}… → ${r.status === 'approved' ? '已批准，通行证已签发（600s 内有效，一次性）' : r.status}`,
                    action === 'approve' ? 'ok' : '');
         await this.loadDecisions();
@@ -169,7 +179,7 @@ createApp({
     async showToken(id) {
       // 通行证给人看一眼（正常链路里 token 由 engine 后端自取，永不进模型上下文）
       try {
-        const r = await this.j(`/api/decisions/${id}/token`);
+        const r = await this.j(`/api/decisions/${id}/token`, { headers: { 'X-Contract-Version': '1' } });
         this.tokenModal = { id, token: r.token };
       } catch (e) { this.toast(String(e.message || e), 'err'); }
     },
@@ -188,7 +198,7 @@ createApp({
     // ---- ② 工具注册表 ----
     async loadRegistry() {
       this.registry = await this.j('/api/registry');
-      this.exposed = await this.j('/api/registry/exposed');
+      this.exposed = await this.j('/api/registry/exposed', { headers: { 'X-Contract-Version': '1' } });
     },
     async toggle(r) {
       // 停用会让 agent 立刻失去这个工具（影响正在进行的对话）→ 确认框写明后果
@@ -304,8 +314,8 @@ createApp({
         localStorage.setItem('opsintel_admin_token', r.token);
         this.adminMe = r;
         this.admLogin.password = '';
-        this.toast(`已以 ${r.username}（管理员）登录用户管理`, 'ok');
-        await this.loadUsers();
+        this.toast(`已以 ${r.username}（管理员）登录管理端`, 'ok');
+        await this.loadTab();
       } catch (e) { this.toast(String(e.message || e), 'err'); }
     },
     adminLogout() {
@@ -364,21 +374,23 @@ createApp({
   },
 
   mounted() {
-    this.loadTab();
     // 启动先拉一次 preset 映射：计费/总览等页的 preset 列要显示中文 label（m09518）；失败不吵
     this.j('/api/presets').then(d => {
       const list = d.presets || d || [];
       this.presetMap = Object.fromEntries(list.map(p => [p.name, p.label || p.name]));
     }).catch(() => {});
     // admin 令牌自检（与门户同款思路）：刷新页面后 localStorage 里的令牌可能已过期/被撤角色，
-    // 先问 /api/auth/me 再决定用户管理页显示表格还是登录卡——避免"点进去每个请求都 401"
+    // 先问 /api/auth/me 再决定是否已登录——通过/失败后再加载当前页签（全量上锁后未登录 401 很正常）
     if (this.adminToken) {
       this.j('/api/auth/me', { headers: { Authorization: 'Bearer ' + this.adminToken } })
         .then(me => {
-          if (me.role === 'admin') { this.adminMe = me; if (this.tab === 'users') this.loadUsers().catch(() => {}); }
+          if (me.role === 'admin') this.adminMe = me;
           else this.adminLogout();   // 令牌还在但角色被改（数据库直改）→ 清掉重新登录
         })
-        .catch(() => this.adminLogout());
+        .catch(() => this.adminLogout())
+        .finally(() => this.loadTab());
+    } else {
+      this.loadTab();
     }
     // 待批是时效性数据（通行证 600s 过期）→ 总览/台账页 15s 静默刷新；失败不吵（toast 只报一次会刷屏，静默吞）
     setInterval(() => {
