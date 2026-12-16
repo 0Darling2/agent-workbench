@@ -201,12 +201,16 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 | 真聊天"华东仓 SKU-001"（SSE 过容器栈+DashScope 真调模型） | 终稿逐字 **"WH-EAST SKU-001 在 2026-12-05 库存=331 件"**；事件流 thread/metadata/messages·partial/complete 与 dev 形态一致 |
 | 计费落容器库 | billing_usage 2 行 qwen-plus（in=4872/4977，costMicros=4017+4051=**8068 微元≈¥0.008**） |
 | dev 形态不受影响 | 8080/2024/5432/6379 全部仍由宿主进程持有；engine 容器仅 expose 无宿主映射 |
+| RAG 语料入容器栈（补 initdb 不管索引的缺口） | `$env:PLATFORM_URL="http://127.0.0.1:18080"; python scripts/ingest_corpus.py` → 30 篇入库、BM25 批量重建 1 次 30 chunks；真 RAG 聊天检索到 DOC-001/002/006 并逐字引用数值（ingest_corpus.py:14 地址改为 PLATFORM_URL 环境变量可覆盖，默认仍 8080） |
 
 ### 10.5 使用与复位
 
 ```powershell
 cd agent-workbench
 docker compose up -d --build     # 起全栈（首次约 6 分钟构建，之后秒级）
+# 制度语料入库（RAG 索引在 engine 卷里，首启为空，initdb 只管 PG）：
+$env:PLATFORM_URL = "http://127.0.0.1:18080"
+python scripts/ingest_corpus.py  # 30 篇经容器 platform 上传口灌进 Chroma+BM25（约 1 分钟）
 # 门户 http://127.0.0.1:18080/portal/  管理端 http://127.0.0.1:18080/admin/
 docker compose logs -f engine    # 看日志
 docker compose down              # 收（保数据卷）

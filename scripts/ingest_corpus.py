@@ -6,12 +6,15 @@
 # JWT 上线（2026-12）：/api/docs/** 在认证拦截名单——按 owner 真登录带各自 Bearer 头（谁的文档谁上传，
 #   文档归属=令牌身份）；rebuild 用 admin 令牌（管理动作不归属任何 owner）。body 的 userId 仅作
 #   auth.enabled=false 时的回退（服务端 attribute 优先）。演示账号=infra/migrations/V9__app_user.sql 种子。
+import os
 from pathlib import Path
 
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
-PLATFORM = "http://127.0.0.1:8080"
+# 地址可被环境变量覆盖：部署形态（容器栈）的 platform 在宿主 18080，dev 形态在 8080。
+# 默认值保持 8080 = dev 零影响；容器栈灌语料时 $env:PLATFORM_URL="http://127.0.0.1:18080"（wiki/12 §10）。
+PLATFORM = os.environ.get("PLATFORM_URL", "http://127.0.0.1:8080")
 
 AUTH_ACCOUNTS = {
     "u_ops_alice": ("alice", "alice123"),

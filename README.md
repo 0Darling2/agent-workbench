@@ -176,14 +176,18 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 cd agent-workbench
 copy engine\.env.example engine\.env   # 填 OPENAI_API_KEY（百炼）
 docker compose up -d --build           # postgres + redis + platform + engine 四容器
+# 制度语料入库（RAG 索引在 engine 卷里，initdb 只管 PG，需补这一步）：
+$env:PLATFORM_URL = "http://127.0.0.1:18080"
+python scripts/ingest_corpus.py        # 30 篇经容器 platform 上传口灌进 Chroma+BM25
 # 门户 http://127.0.0.1:18080/portal/ · 管理端 http://127.0.0.1:18080/admin/ · 玩完 docker compose down
 ```
 
 宿主端口刻意与 dev 形态错开（15432/16379/18080），两套可同时跑；建库→迁移→冻结业务数据在
 postgres 首启时自动重放（`infra/docker-migrate.sh` + `docker-seed-business.sh`，数据与评测真值
 逐字节一致）；engine 容器**不映射宿主端口**（红线：engine 不对外，SSE 只经 platform 代理）。
-实测 up→四容器全 healthy 约 40 秒，容器栈真聊返回与 dev 相同的真值 331。实现细节、代理坑与
-排障链见 [wiki/12 §10](docs/wiki/12-deployment.md)。
+实测 up→四容器全 healthy 约 40 秒，容器栈真聊返回与 dev 相同的真值 331。境内网络首构若卡
+BuildKit 拉基础镜像，先 `docker pull` 三个基础镜像再 build（排障实录见 wiki/12 §10.3）。
+实现细节与排障链见 [wiki/12 §10](docs/wiki/12-deployment.md)。
 
 ### 访问入口
 
