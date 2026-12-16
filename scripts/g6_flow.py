@@ -25,6 +25,22 @@ ENGINE = "http://127.0.0.1:2024"
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 RESULTS: list[dict] = []
 
+# JWT 上线（2026-12）：/api/chat 在认证拦截名单——harness 先真登录带 Bearer 头（与门户同路）。
+# G6 全程 alice 一个身份（交付物链路按 thread/group 走，不涉跨用户）；演示账号=V9 种子（仅本地 dev）。
+AUTH_USERNAME, AUTH_PASSWORD = "alice", "alice123"
+_token: str = ""
+
+
+async def login(client: httpx.AsyncClient) -> str:
+    """真登录取 JWT（整个流程只登一次；/api/auth 不在拦截名单）。"""
+    global _token
+    if not _token:
+        r = await client.post(f"{PLATFORM}/api/auth/login",
+                              json={"username": AUTH_USERNAME, "password": AUTH_PASSWORD}, timeout=30)
+        r.raise_for_status()
+        _token = r.json()["token"]
+    return _token
+
 
 def record(name: str, passed: bool, detail: str) -> None:
     RESULTS.append({"name": name, "passed": bool(passed), "detail": detail})
@@ -38,7 +54,10 @@ async def chat(client: httpx.AsyncClient, message: str, thread: str | None = Non
         body["threadId"] = thread
     t0 = time.time()
     tid = thread or ""
-    async with client.stream("POST", f"{PLATFORM}/api/chat", json=body, timeout=300) as resp:
+    token = await login(client)   # JWT：Bearer 头进 /api/chat（body userId 仅 auth 关闭时回退用）
+    async with client.stream("POST", f"{PLATFORM}/api/chat",
+                             headers={"Authorization": f"Bearer {token}"},
+                             json=body, timeout=300) as resp:
         resp.raise_for_status()
         event = ""
         async for line in resp.aiter_lines():

@@ -102,8 +102,8 @@ agent-workbench/
 ├─ eval/              判分器 scorer.py + 线上同路 runner + 报告
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
-├─ infra/migrations/  V2–V8 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物）
-├─ docs/wiki/         00–12 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态）
+├─ infra/migrations/  V2–V9 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物 / 用户账号）
+├─ docs/wiki/         00–13 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态、13=用户认证 JWT）
 ├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
 ├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
 ├─ docs/概念复习笔记.md  概念讲义（比喻+真数据+承重决策）
@@ -133,16 +133,21 @@ scripts/run-eval-v2.ps1                 # 183 题线上同路评测
 scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 表
 ```
 
-对话入口：`POST /api/chat`（SSE），如 `{"message":"华东仓 SKU-001 现在库存多少件？","userId":"u_ops_alice"}`。
-用户端聊天页：`http://127.0.0.1:8080/chat/`（单文件零构建原生 JS，`static/chat/index.html`；身份/preset 下拉、
-续聊 localStorage、SSE 流式气泡；与评测同路走 `/api/chat`，裁决 m09287）。
+对话入口：`POST /api/chat`（SSE）。**JWT 认证已上线**（wiki/13）：先 `POST /api/auth/login`
+（如 `{"username":"alice","password":"alice123"}`）拿 token，聊天带 `Authorization: Bearer <token>`；
+身份由服务端从令牌解析注入，请求体自报 `userId` 无效（零信任）。演示账号 = `infra/migrations/V9__app_user.sql`
+种子：alice/alice123、bob/bob123、carol/carol123、admin/admin123（故意公开，演示道具不是秘密）。
 
-管理端：`http://127.0.0.1:8080/admin/`（Vue3 六页：决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入；dev 形态无鉴权）。
+用户端门户：`http://127.0.0.1:8080/portal/`（单文件零构建原生 JS：登录遮罩 + 对话/我的文档/交付物/
+会话历史四页签，续聊 localStorage、SSE 流式气泡；与评测同路走 `/api/chat`，裁决 m09287/m09369）。
+
+管理端：`http://127.0.0.1:8080/admin/`（Vue3 七页：总览 / 决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入；
+dev 形态无鉴权——本期 JWT 只覆盖 `/api/chat` 与 `/api/docs/**`，边界如实见 wiki/13 §2）。
 
 ```powershell
 # 4) 测试与实验
 cd engine; uv run pytest                      # 30 用例（判分器/计费提取/YAML preset/切片器）
-cd ..; cd platform; mvn -q test               # 4 用例（审批 digest 纯函数）
+cd ..; cd platform; mvn -q test               # 18 用例（JWT 7 / 口令哈希 7 / 审批 digest 4）
 python scripts/pg_checkpoint_demo.py          # PG checkpoint 落库演示（部署形态证据，不碰 dev）
 python scripts/ablation_rrf_vs_dense.py       # RRF vs 纯 dense 消融（18 道 cite 题）
 scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验收
@@ -170,6 +175,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
 | [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照，Docker 与 compose 的真实位置 |
+| [docs/wiki/13-auth-jwt.md](docs/wiki/13-auth-jwt.md) | 用户认证 JWT：威胁模型（防/不防如实表）、PBKDF2、手写 JWT、零信任注入、评测同路真登录 |
 | [docs/G7-一页数字表.md](docs/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
 | [docs/演示脚本.md](docs/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
 | [docs/JD对照表.md](docs/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |

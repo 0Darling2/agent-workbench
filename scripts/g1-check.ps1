@@ -9,11 +9,18 @@
 $ErrorActionPreference = 'Stop'
 $base = 'http://127.0.0.1:8080'
 
+# --- JWT 上线（2026-12）：/api/chat 在认证拦截名单，先真登录拿 Bearer 令牌 ---
+# 演示账号 = infra/migrations/V9__app_user.sql 种子（仅本地 dev）；/api/auth 不在拦截名单无需令牌。
+# g1-recovery.ps1 只读 /api/threads/{id}/history（本期不在名单），无需改造。
+$loginBody = '{"username":"alice","password":"alice123"}'
+$login = Invoke-RestMethod -Uri "$base/api/auth/login" -Method Post -Body $loginBody -ContentType 'application/json' -TimeoutSec 30
+$authHeader = @{ Authorization = "Bearer $($login.token)" }
+
 # --- 断言 1+2：发一条会触发工具的提问，收完整 SSE 流 ---
 # 问句带仓名：避免 agent 走澄清分支（评测集口径，缺参会反问而不是查库）
 $body = '{"message":"华东仓 SKU-001 现在库存多少件？"}'
 # PS 5.1 非交互模式必须 -UseBasicParsing；中文 body 显式转 UTF-8 字节，避免按 GBK 发出去
-$resp = Invoke-WebRequest -Uri "$base/api/chat" -Method Post -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 180 -UseBasicParsing
+$resp = Invoke-WebRequest -Uri "$base/api/chat" -Method Post -Headers $authHeader -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 180 -UseBasicParsing
 $text = $resp.Content
 if ($resp.StatusCode -ne 200) { throw "断言1失败：HTTP $($resp.StatusCode)" }
 Write-Host "断言1 PASS：SSE 流完整返回（$($text.Length) 字符）"

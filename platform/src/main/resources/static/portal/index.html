@@ -6,6 +6,8 @@
   职责：给"人"用的统一入口——对话 / 我的文档（上传+清单）/ 交付物（台账+下载）/ 会话历史（点回旧会话）。
   为什么单文件：与 admin 同款哲学（vendored 零构建链），改完刷新即生效，不引 npm/webpack。
   契约：只碰 platform :8080 的 /api/*（红线：engine 不对外）；对话与 183 题评测同路 POST /api/chat。
+  认证（裁决 m09983）：JWT 登录——先 POST /api/auth/login 换令牌，所有受保护请求带
+    Authorization: Bearer <token>；身份由服务端从令牌解析，前端不再自报 userId（零信任）。
   安全叙事：下载走"取令牌→签名链接"两步（裁决 m09369 第二问），令牌仍受 published+过期+sha 四道闸约束。
   SSE 事件名实测（langgraph 1.2.25，AGENTS §9）：messages/partial 是**累计全文**要覆盖写，不是增量追加。
 -->
@@ -133,6 +135,32 @@
            border-radius: 10px; padding: 10px 16px; font-size: 13px; box-shadow: 0 8px 24px #0008; max-width: 380px; }
   .toast.err { border-left-color: var(--err); }
   .toast.ok { border-left-color: var(--ok); }
+  /* ---------- 登录层（裁决 m09983）----------
+     全屏遮罩：默认盖住工作台（未登录什么都点不到），会话自检通过才隐藏。
+     为什么遮罩而不是跳转独立登录页：单文件零构建哲学不变，登录态切换=一个 display 开关。 */
+  #login-mask {
+    position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(1200px 600px at 30% 20%, #1a2440 0%, var(--bg) 60%);
+  }
+  .login-card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 30px 32px; width: 360px; max-width: 92vw; box-shadow: 0 20px 60px #000a;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .login-card h2 { font-size: 17px; }
+  .login-card input {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--text);
+    border-radius: 9px; padding: 10px 12px; font: inherit; outline: none; width: 100%;
+  }
+  .login-card input:focus { border-color: var(--accent); }
+  #login-err { color: var(--err); font-size: 12.5px; min-height: 18px; }
+  .login-demo { color: var(--muted); font-size: 12px; line-height: 1.7; }
+  .login-demo code { background: #0b0f1a; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px;
+                     font-family: var(--mono); font-size: 11.5px; cursor: pointer; }
+  .login-demo code:hover { border-color: var(--accent); color: var(--accent); }
+  /* 侧栏"当前登录"信息块（替代旧身份下拉：切身份=退出重登，身份不再可随手改） */
+  .who { background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+  .who .uid { font-family: var(--mono); font-size: 11px; color: var(--muted); display: block; }
 </style>
 </head>
 <body>
@@ -142,12 +170,9 @@
     <div><b>OpsIntel 工作台</b><span>零售电商域 · 演示环境</span></div>
   </div>
   <div class="field">
-    <label>身份（隔离演示：切 bob 查不到 alice 的文档）</label>
-    <select id="user">
-      <option value="u_ops_alice">alice · 运营</option>
-      <option value="u_wh_bob">bob · 仓库</option>
-      <option value="u_fin_carol">carol · 财务</option>
-    </select>
+    <label>当前登录（身份来自 JWT，切身份=退出重登）</label>
+    <div class="who" id="who">未登录</div>
+    <button class="ghost" id="logout" style="margin-top:6px;width:100%;padding:6px 10px;font-size:12.5px">退出登录</button>
   </div>
   <nav id="nav">
     <button data-tab="chat" class="on"><span class="ico">💬</span>对话</button>
@@ -158,7 +183,7 @@
   <div class="side-foot">
     platform <span id="hp" class="pill-ok">…</span><br>
     <a href="/admin/" target="_blank" style="color:#8ab4ff;text-decoration:none">→ 管理端（审批/台账/计费）</a><br>
-    dev 形态无鉴权 · 数据为 mock
+    JWT 登录（12h 有效）· 数据为 mock
   </div>
 </aside>
 
@@ -183,7 +208,7 @@
           <h3>你好，我是 OpsIntel 运营助手</h3>
           <p>我能查库存和周转数据、引用制度文档作答、按流程建工单（需审批）、生成 Excel/PDF 报告。</p>
           <div class="steps">
-            <div class="step"><b>① 选身份和 agent</b>左侧切身份（数据权限不同）；上方可切 agent（运营/深研/审计）。</div>
+            <div class="step"><b>① 登录账号即身份</b>alice/bob/carol 数据互相隔离（切身份=退出重登）；上方可切 agent（运营/深研/审计）。</div>
             <div class="step"><b>② 直接提问</b>点下面的示例问题，或自己输入。工具调用过程全程可见。</div>
             <div class="step"><b>③ 写操作走审批</b>建工单/发布报告会返回"待审批+单号"，管理员批准后再来一次即生效。</div>
           </div>
@@ -209,7 +234,7 @@
         <label style="color:var(--muted);font-size:12px"><input type="checkbox" id="rebuild" checked> 上传后立即重建检索索引</label>
         <button class="btn" id="upload">上传入库</button>
       </div>
-      <div class="hint">文档归属 = 左侧当前身份；documentId 缺省取文件名去后缀（如 DOC-031.md → DOC-031）。</div>
+      <div class="hint">文档归属 = 当前登录账号（JWT 解析，前端不可自报）；documentId 缺省取文件名去后缀（如 DOC-031.md → DOC-031）。</div>
     </div>
     <div class="card">
       <h2>我的文档清单 <button class="ghost" id="docs-refresh" style="float:right;padding:3px 10px;font-size:12px">刷新</button></h2>
@@ -240,12 +265,111 @@
 
 <div id="toasts"></div>
 
+<!-- 登录遮罩（默认显示盖住工作台；会话自检通过或登录成功后隐藏） -->
+<div id="login-mask">
+  <div class="login-card">
+    <div class="brand">
+      <div class="dot">O</div>
+      <div><b>OpsIntel 工作台</b><span>零售电商域 · 演示环境</span></div>
+    </div>
+    <h2>登录</h2>
+    <input id="login-user" placeholder="用户名" autocomplete="username">
+    <input id="login-pass" type="password" placeholder="密码" autocomplete="current-password">
+    <div id="login-err"></div>
+    <button class="btn" id="login-btn">登 录</button>
+    <div class="login-demo">
+      演示账号（弱密码仅本地演示，裁决 m09983④）：<br>
+      <code data-u="alice" data-p="alice123">alice/alice123 · 运营</code>
+      <code data-u="bob" data-p="bob123">bob/bob123 · 仓库</code><br>
+      <code data-u="carol" data-p="carol123">carol/carol123 · 财务</code>
+      —— 点账号自动填入；不同账号数据互相隔离
+    </div>
+  </div>
+</div>
+
 <script>
 // ---------- 小工具 ----------
 const $ = id => document.getElementById(id);
-const state = { user: localStorage.getItem('opsintel_user') || 'u_ops_alice', preset: 'opsintel', threadId: null, streaming: false };
+// user 不再是"随手可切"的下拉值：登录后由 JWT claims 决定（服务端同源），启动时为空
+const state = { user: '', preset: 'opsintel', threadId: null, streaming: false };
 let lastTool = '';
 let lastAiText = '';   // 本轮 ai 终稿文本（检测 APPROVAL_REQUIRED 用）
+
+// ---------- JWT 登录（裁决 m09983）----------
+// 令牌存 localStorage：刷新页面不丢登录态；XSS 风险在 dev 演示环境如实接受（wiki/13 边界节）
+const auth = {
+  token: localStorage.getItem('opsintel_token') || '',
+  me: null,   // {userId, username, role}——来自 /api/auth/login 或 /api/auth/me 的服务端应答
+};
+// 身份串 → 中文岗位名（侧栏展示用；英文身份串仍显示，它是隔离两元的真键）
+const ROLE_ZH = { u_ops_alice: '运营', u_wh_bob: '仓库', u_fin_carol: '财务', u_admin: '管理员' };
+// 受保护请求统一带 Bearer 头；extra 用于叠加 Content-Type 等
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  if (auth.token) h['Authorization'] = 'Bearer ' + auth.token;
+  return h;
+}
+function showLogin(msg) {
+  $('login-err').textContent = msg || '';
+  $('login-mask').style.display = 'flex';
+}
+// 401 统一收口：清令牌 → 回登录页。所有受保护请求的 401 都走这里，登录态永不"半死不活"
+function onUnauthorized(msg) {
+  auth.token = ''; auth.me = null; state.user = '';
+  localStorage.removeItem('opsintel_token');
+  localStorage.removeItem('opsintel_me');
+  showLogin(msg || '');
+}
+async function doLogin() {
+  const username = $('login-user').value.trim();
+  const password = $('login-pass').value;
+  if (!username || !password) { $('login-err').textContent = '请输入用户名和密码'; return; }
+  $('login-btn').disabled = true;
+  $('login-err').textContent = '';
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    auth.token = data.token;
+    auth.me = { userId: data.userId, username: data.username, role: data.role };
+    localStorage.setItem('opsintel_token', auth.token);
+    localStorage.setItem('opsintel_me', JSON.stringify(auth.me));
+    $('login-pass').value = '';
+    $('login-mask').style.display = 'none';
+    afterLogin();
+  } catch (e) {
+    $('login-err').textContent = '登录失败：' + e.message;
+  }
+  $('login-btn').disabled = false;
+}
+// 登录成功（或刷新页面会话自检通过）后的统一入口：身份落 state、侧栏渲染、拉 preset/会话
+function afterLogin() {
+  state.user = auth.me.userId;
+  $('who').innerHTML =
+    `<b>${auth.me.username}</b> · ${ROLE_ZH[auth.me.userId] || auth.me.role}` +
+    `<span class="uid">${auth.me.userId}</span>`;
+  state.threadId = localStorage.getItem(threadKey());   // 每个身份+preset 记自己的会话
+  showTid();
+  loadPresets();
+}
+$('login-btn').onclick = doLogin;
+$('login-pass').onkeydown = e => { if (e.key === 'Enter') doLogin(); };
+$('login-user').onkeydown = e => { if (e.key === 'Enter') $('login-pass').focus(); };
+$('logout').onclick = () => {
+  const who = auth.me ? auth.me.username : '';
+  onUnauthorized('');
+  toast('已退出登录' + (who ? '：' + who : ''), 'ok');
+};
+// 演示账号点击自动填入（降低演示/验收时的敲字成本；填完仍要人点"登录"）
+document.querySelectorAll('.login-demo code').forEach(c => c.onclick = () => {
+  $('login-user').value = c.dataset.u;
+  $('login-pass').value = c.dataset.p;
+  $('login-err').textContent = '';
+});
+
 // 工具名中文化（m09518：前端少露英文）：代码标识保留在括号/tooltip 里，展示给人看的是中文
 const TOOL_ZH = {
   search_docs: '制度检索', query_value: '库存查值', query_trend: '库存走势', query_rank: '周转排行',
@@ -266,10 +390,18 @@ function toast(msg, kind) {
   $('toasts').appendChild(d);
   setTimeout(() => d.remove(), 5200);
 }
-async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' → HTTP ' + r.status); return r.json(); }
+// jget/jpost：统一带 Bearer 头 + 401 统一回登录（受保护端点：/api/chat、/api/docs*；
+// 未保护端点带 Authorization 头也无害，服务端直接忽略）
+async function jget(url) {
+  const r = await fetch(url, { headers: authHeaders() });
+  if (r.status === 401) { onUnauthorized('登录已过期，请重新登录'); throw new Error(url + ' → 401 未登录'); }
+  if (!r.ok) throw new Error(url + ' → HTTP ' + r.status);
+  return r.json();
+}
 async function jpost(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const r = await fetch(url, { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body || {}) });
   const data = await r.json().catch(() => ({}));
+  if (r.status === 401) { onUnauthorized('登录已过期，请重新登录'); throw new Error(url + ' → 401 未登录'); }
   if (!r.ok) throw new Error(url + ' → HTTP ' + r.status + ' ' + JSON.stringify(data));
   return data;
 }
@@ -291,14 +423,7 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => {
 });
 
 // ---------- 身份 / preset ----------
-$('user').value = state.user;
-$('user').onchange = () => {
-  state.user = $('user').value;
-  localStorage.setItem('opsintel_user', state.user);
-  state.threadId = localStorage.getItem(threadKey());   // 每个身份+preset 记自己的会话
-  showTid(); loadDocs();
-  toast('已切换身份：' + state.user + '（文档与检索权限随之切换）');
-};
+// 旧"身份下拉"已删（JWT 上线后身份=登录账号，不可随手切；隔离演示改为退出重登）
 function threadKey() { return 'opsintel_thread_' + state.user + '_' + state.preset; }
 function showTid() { $('tid').textContent = state.threadId ? state.threadId.slice(0, 13) + '…' : '未开始'; }
 
@@ -388,10 +513,12 @@ async function send() {
   addMsg('user', md(text));
   let aiBubble = null;
   try {
+    // userId 不再进请求体：服务端从 JWT 解析身份（ChatController 零信任），前端报了也会被无视
     const resp = await fetch('/api/chat', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ threadId: state.threadId, message: text, userId: state.user, preset: state.preset })
+      method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ threadId: state.threadId, message: text, preset: state.preset })
     });
+    if (resp.status === 401) { onUnauthorized('登录已过期，请重新登录'); throw new Error('401 未登录'); }
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     let ev = '', buf = '';
     for await (const chunk of resp.body.pipeThrough(new TextDecoderStream())) {
@@ -456,7 +583,8 @@ async function openThread(tid) {
 async function loadDocs() {
   $('docs-body').innerHTML = '<div class="empty">加载中…</div>';
   try {
-    const data = await jget('/api/docs?userId=' + encodeURIComponent(state.user));
+    // 不带 userId 参数："我的"=令牌里的人（DocController 从 attribute 取身份，参数仅 auth 关闭时回退用）
+    const data = await jget('/api/docs');
     const docs = data.documents || [];
     $('docs-body').innerHTML = docs.length
       ? '<table><tr><th>文档 ID</th><th>chunk 数</th></tr>' +
@@ -470,13 +598,15 @@ $('upload').onclick = async () => {
   if (!f) { toast('先选一个 .md / .txt 文件', 'err'); return; }
   const fd = new FormData();
   fd.append('file', f);
-  fd.append('userId', state.user);
-  fd.append('threadId', 't_portal_' + state.user.replace('u_', ''));   // 聊天 thread 只管记忆，文档隔离不靠它（裁决 m02936）
+  // userId 不再上报：owner=JWT 里的人（上传是身份承载口，服务端不信前端自报）
+  fd.append('threadId', 't_portal_' + (auth.me ? auth.me.username : 'anon'));   // 聊天 thread 只管记忆，文档隔离不靠它（裁决 m02936）
   fd.append('rebuild', $('rebuild').checked ? 'true' : 'false');
   $('upload').disabled = true;
   try {
-    const r = await fetch('/api/docs', { method: 'POST', body: fd });
+    // FormData 不能手设 Content-Type（浏览器要自带 boundary），authHeaders() 只加 Authorization
+    const r = await fetch('/api/docs', { method: 'POST', headers: authHeaders(), body: fd });
     const data = await r.json();
+    if (r.status === 401) { onUnauthorized('登录已过期，请重新登录'); throw new Error('401 未登录'); }
     if (!r.ok) throw new Error(JSON.stringify(data));
     toast(`入库成功：${data.document_id} · ${data.chunks} 块 · 索引${data.rebuilt ? '已重建' : '待批末重建'}`, 'ok');
     $('file').value = '';
@@ -544,9 +674,24 @@ $('sess-refresh').onclick = loadSess;
     $('hp').textContent = h.status === 'UP' ? '● UP' : '● ' + h.status;
     if (h.status !== 'UP') $('hp').style.color = 'var(--err)';
   } catch (e) { $('hp').textContent = '● 离线'; $('hp').style.color = 'var(--err)'; }
-  await loadPresets();
-  state.threadId = localStorage.getItem(threadKey());
-  showTid();
+  // 会话恢复：localStorage 有令牌 → 先问 /api/auth/me"我还是我吗"（过期/被改/密钥轮换都会 401）。
+  // 自检通过才揭开工作台；不通过清干净回登录页——绝不带病进页面（进去也是满屏 401）。
+  if (auth.token) {
+    try {
+      const r = await fetch('/api/auth/me', { headers: authHeaders() });
+      if (r.ok) {
+        const data = await r.json();
+        auth.me = { userId: data.userId, username: data.username, role: data.role };
+        localStorage.setItem('opsintel_me', JSON.stringify(auth.me));
+        $('login-mask').style.display = 'none';
+        afterLogin();
+        return;
+      }
+    } catch (e) { /* 网络抖动也按未登录处理，登录页永远可用 */ }
+    onUnauthorized('登录已过期，请重新登录');
+  }
+  // 无令牌：登录遮罩本来就在显示（CSS 默认 flex），这里只把提示文案清干净
+  showLogin('');
 })();
 </script>
 </body>

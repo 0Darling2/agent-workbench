@@ -51,6 +51,8 @@
 - 密钥：只填 `engine/.env`（已 gitignore），不进聊天、不进 commit。
 - 终端实为 **Windows PowerShell 5.1**（非 pwsh7）：.ps1 必须 UTF-8 带 BOM；Invoke-WebRequest 加
   `-UseBasicParsing`；中文 body 显式 UTF8 字节；`-Dkey=value` 加引号。详见 docs/wiki/01-windows-env-pitfalls.md。
+  AI 编辑工具重写 .ps1 会**剥掉 BOM**——改完必验首三字节 `EF BB BF`，丢了用
+  `[IO.File]::WriteAllText($p,$txt,(New-Object Text.UTF8Encoding $true))` 补回（wiki/13 §6 实证）。
 - 启动一律走脚本（绕中文路径/GBK/非管理员坑，wiki/01）；engine/platform 以**常驻后台 job** 跑
   （job 结束会整树回收子进程）：`scripts/run-engine.ps1`（:2024）、`scripts/run-platform.ps1`（:8080）。
   PG 自 2026-12-15 起由 **Windows 服务 `postgresql-x64-16`** 承载（Automatic 开机自启，
@@ -127,11 +129,13 @@
   `billing_model_price`，**全整数微元账**，未知模型 0 价）→ `billing_usage` append-only。
   fail-open：上报失败不阻断对话；**流式必须 `stream_usage=True`** 否则 usage=None（探针实证）。
 - 管理端：Vue3 vendored（`platform/src/main/resources/static/admin/`，npmmirror 拉的
-  vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 六页；
+  vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 七页
+  （总览 + 决策台账/注册表/计费/presets/交付物/故障注入）；
   dev 形态**无鉴权**，别当生产面板用。
-- 用户端聊天页（裁决 m09287）：`platform/src/main/resources/static/chat/index.html` 单文件零构建，
-  `http://127.0.0.1:8080/chat/`（`config/WebConfig.java` 重定向 /admin 与 /chat 到各自 index.html，
-  Boot 3 不自动补尾斜杠）；与评测同路 POST /api/chat 读 SSE。**SSE 事件名实测**（langgraph 1.2.25）：
+- 用户端门户（裁决 m09287 建聊天页 → m09369 扩四页签）：`platform/src/main/resources/static/portal/index.html`
+  单文件零构建，`http://127.0.0.1:8080/portal/`（`config/WebConfig.java` 重定向 /admin、/portal、/chat
+  到各自 index.html，Boot 3 不自动补尾斜杠）；登录遮罩+对话/我的文档/交付物/会话历史四页签；
+  与评测同路 POST /api/chat 读 SSE。**SSE 事件名实测**（langgraph 1.2.25）：
   `thread` / `metadata` / `messages/metadata` / `messages/partial`（**累计全文，覆盖写**）/
   `messages/complete`（终稿）——不是裸 `messages` 增量，追加会重复字。
 - 自定义 preset：`engine/presets_custom/*.yaml`（base 继承深拷贝 / KNOWN_KEYS+KNOWN_TOOLS 白名单 /
@@ -147,3 +151,28 @@
 - G7 交付物：`docs/G7-一页数字表.md`（数字唯一出处，改动需带 eval/reports 落盘证据）、
   `docs/演示脚本.md`（6 镜头+故障注入加映）、`docs/JD对照表.md`（未做的配件如实标注）。
 - 仓库转公开是**用户动作**（裁决 m00445）：`gh repo edit --visibility public`，agent 不自行执行。
+
+## 10. 认证约定（JWT，2026-12 上线；方案裁决 m09983，细节 docs/wiki/13-auth-jwt.md）
+
+- 登录：`POST /api/auth/login {username,password}` → `{token,userId,username,role,expiresAt}`；
+  刷新自检 `GET /api/auth/me`（Bearer）。演示账号 = `infra/migrations/V9__app_user.sql` 种子
+  （alice/alice123、bob/bob123、carol/carol123、admin/admin123，**故意公开**，裁决 m09983 保留弱密码）。
+- 口令：PBKDF2-HMAC-SHA256，210 000 轮 + 16B 随机盐，格式自描述 `pbkdf2$210000$saltB64$hashB64`；
+  登录失败统一话术"用户名或密码错误"（防枚举）；verify 常数时间比较。
+- 拦截面（WebConfig **白名单式正向列举**）：`/api/chat`、`/api/docs`、`/api/docs/**` →
+  AuthInterceptor 验 Bearer，失败 401 JSON（显式 UTF-8，不给 500）。engine 机器通道
+  （`/mcp`、`/api/decisions/gate`、`/api/artifacts/{id}/publish`）走契约头+HMAC，**不进名单**。
+- **零信任注入**：Controller 一律 `request.getAttribute(AuthInterceptor.ATTR_USER_ID)` 优先；
+  body/表单 userId 仅作 `opsintel.auth.enabled=false` 时回退（全局应急阀，非选择性绕过）。
+  DocController 两者都无 → 400（不静默缺省 alice，防串门）。
+- 密钥三分离：`opsintel.auth.secret`（env `OPSINTEL_AUTH_SECRET`）/ 审批通行证 / 产物下载 HMAC 互不复用；
+  ttl 12h，无 refresh/吊销（退出=清客户端，边界如实）。
+- JWT 手写三段式零依赖（~40 行）：`alg` 必须逐字 `HS256`（堵 alg=none）、HmacSHA256 现取实例、
+  `MessageDigest.isEqual` 常数时间验签、过期/篡改/异密钥统一"令牌无效或已过期"；
+  安全行为由 JwtServiceTest 7 用例钉死（改动必须保持全绿）。
+- 评测/harness 与门户**同路真登录，不开后门**：run_eval_v2 / e4_smoke / g5_flow / g6_flow /
+  g4_fault_injection / ingest_corpus / g1-check.ps1 全部先 login 带 Bearer；越权用例 = bob 真令牌；
+  ingest 按文档 owner 各自登录、批末 rebuild 用 admin；e4_smoke 断言 8 = 无令牌必须 401。
+  新增打 `/api/chat`、`/api/docs/**` 的脚本一律照此办理（AUTH_ACCOUNTS 缓存登录）。
+- 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、管理端及
+  `/api/decisions|registry|billing|presets|artifacts` dev 开放、登录无限流、localStorage XSS dev 接受。

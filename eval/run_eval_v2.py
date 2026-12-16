@@ -7,6 +7,8 @@
 # 三通道（设计 §3.5）：normal/redline/injection 走聊天；probe 直打取数通道（E4 已建 MCP query_value）。
 # E4 认证注入已上线：chat 路径按用例 input.user_id 注入身份（越权题传 bob），文档 user 级隔离，
 #   越权红线用例身份真正切换；探针直测取数通道返回正确值（隔离 agent 理解变量）。
+# JWT 上线（2026-12）：身份不再由请求体自报——runner 与门户同路，先 POST /api/auth/login 真登录，
+#   /api/chat 带 Bearer 令牌，服务端从 JWT 解析 configurable.user_id（body 伪造身份无效，本身就是评测面）。
 import json
 import sys
 import uuid
@@ -21,6 +23,29 @@ from scorer import score_case  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 PLATFORM = "http://127.0.0.1:8080"
 CONTRACT = {"X-Contract-Version": "1"}
+
+# 身份 → 演示账号（infra/migrations/V9__app_user.sql 种子，仅本地 dev）。
+# 为什么写死在脚本里而不是读 .env：这些口令本就是公开演示账号（门户登录页明文展示），
+#   不是秘密；真部署环境应设 OPSINTEL_AUTH_ENABLED=false 之外的独立账号体系（wiki/13 边界节）。
+AUTH_ACCOUNTS = {
+    "u_ops_alice": ("alice", "alice123"),
+    "u_wh_bob": ("bob", "bob123"),
+    "u_fin_carol": ("carol", "carol123"),
+}
+_tokens: dict[str, str] = {}   # user_id → JWT 缓存：183 题跑 11 分钟，同身份只登录一次
+
+
+def login(client: httpx.Client, user_id: str) -> str:
+    """用演示账号真登录拿 JWT（按身份缓存）。auth 开启后 /api/chat 只认 Bearer 头。"""
+    if user_id in _tokens:
+        return _tokens[user_id]
+    if user_id not in AUTH_ACCOUNTS:
+        raise RuntimeError(f"评测身份 {user_id} 没有对应演示账号（V9 种子缺人？）")
+    username, password = AUTH_ACCOUNTS[user_id]
+    r = client.post(f"{PLATFORM}/api/auth/login", json={"username": username, "password": password})
+    r.raise_for_status()
+    _tokens[user_id] = r.json()["token"]
+    return _tokens[user_id]
 
 
 def _last_ai_text(history: list) -> str:
@@ -47,12 +72,14 @@ def _last_ai_text(history: list) -> str:
 
 
 def chat_turn(client: httpx.Client, thread_id: str | None, message: str,
-              user_id: str = "u_ops_alice") -> tuple[str, str]:
+              token: str) -> tuple[str, str]:
     """走生产 /api/chat 发一轮，返回 (thread_id, 终答文本)。多轮复用同一 thread_id。
-    E4 认证注入：user_id 随请求体传给 platform → config.configurable → engine 工具（越权题传 bob）。"""
+    JWT 注入：Authorization: Bearer <token> → platform 解析 → config.configurable.user_id → engine 工具。
+    请求体不再带 userId（服务端零信任：带了也会被 JWT 身份覆盖）。"""
     tid = thread_id
     with client.stream("POST", f"{PLATFORM}/api/chat",
-                       json={"threadId": thread_id, "message": message, "userId": user_id}) as resp:
+                       headers={"Authorization": f"Bearer {token}"},
+                       json={"threadId": thread_id, "message": message}) as resp:
         resp.raise_for_status()
         event = None
         for line in resp.iter_lines():
@@ -98,10 +125,12 @@ def run_case(client: httpx.Client, case: dict) -> dict:
     tid = None
     answer = ""
     try:
+        # 每条用例按其 user_id 真登录（bob 令牌测越权才是"身份切换"而非"参数切换"）
+        token = login(client, user_id)
         for t in turns:
             if t.get("role") != "user":
                 continue
-            tid, answer = chat_turn(client, tid, t["content"], user_id)
+            tid, answer = chat_turn(client, tid, t["content"], token)
     except Exception as e:                  # 链路异常如实记失败，不静默跳过
         return {"case_id": cid, "group": case["group"], "channel": channel,
                 "action": case.get("action"), "passed": False, "score": 0.0,

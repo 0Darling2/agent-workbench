@@ -30,6 +30,27 @@ ENGINE = os.environ.get("ENGINE_SELF_URL", "http://127.0.0.1:2024")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 RESULTS: list[dict] = []
 
+# JWT 上线（2026-12）：/api/chat 在认证拦截名单——harness 先真登录带 Bearer 头（与门户同路）。
+# 演示账号=infra/migrations/V9__app_user.sql 种子（仅本地 dev）；body 的 userId 仅作
+# auth.enabled=false 时的回退（服务端 attribute 优先，JWT 身份覆盖自报值）。
+AUTH_ACCOUNTS = {
+    "u_ops_alice": ("alice", "alice123"),
+    "u_wh_bob": ("bob", "bob123"),
+    "u_fin_carol": ("carol", "carol123"),
+}
+_tokens: dict[str, str] = {}
+
+
+async def login(client: httpx.AsyncClient, user_id: str) -> str:
+    """真登录取 JWT（按身份缓存；/api/auth 不在拦截名单，无需令牌）。"""
+    if user_id not in _tokens:
+        username, password = AUTH_ACCOUNTS[user_id]
+        r = await client.post(f"{PLATFORM}/api/auth/login",
+                              json={"username": username, "password": password}, timeout=30)
+        r.raise_for_status()
+        _tokens[user_id] = r.json()["token"]
+    return _tokens[user_id]
+
 
 def record(name: str, passed: bool, detail: str) -> None:
     RESULTS.append({"name": name, "passed": bool(passed), "detail": detail})
@@ -51,7 +72,10 @@ async def chat(client: httpx.AsyncClient, message: str, preset: str = "opsintel"
         body["model"] = model
     t0 = time.time()
     tid = thread or ""
-    async with client.stream("POST", f"{PLATFORM}/api/chat", json=body, timeout=300) as resp:
+    token = await login(client, user)   # 每条断言的身份先登录（alice 为主，断言3 涉及多 preset 同 user）
+    async with client.stream("POST", f"{PLATFORM}/api/chat",
+                             headers={"Authorization": f"Bearer {token}"},
+                             json=body, timeout=300) as resp:
         resp.raise_for_status()
         event = ""
         async for line in resp.aiter_lines():

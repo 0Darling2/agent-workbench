@@ -27,6 +27,22 @@ from app.mcp.client import call_mcp_tool  # noqa: E402
 PLATFORM = os.environ.get("PLATFORM_BASE_URL", "http://127.0.0.1:8080")
 ENGINE = "http://127.0.0.1:2024"
 
+# JWT 上线（2026-12）：/api/chat 在认证拦截名单——模型侧阶段先真登录带 Bearer 头（alice 一个身份，
+# 故障注入测的是模型韧性不是权限）。演示账号=infra/migrations/V9__app_user.sql 种子（仅本地 dev）。
+AUTH_USERNAME, AUTH_PASSWORD = "alice", "alice123"
+_token = ""
+
+
+def login(client) -> str:
+    """真登录取 JWT（整个 harness 只登一次；/api/auth、/api/debug 不在拦截名单）。"""
+    global _token
+    if not _token:
+        r = client.post(f"{PLATFORM}/api/auth/login",
+                        json={"username": AUTH_USERNAME, "password": AUTH_PASSWORD}, timeout=30)
+        r.raise_for_status()
+        _token = r.json()["token"]
+    return _token
+
 
 def p95(xs):
     if not xs:
@@ -86,6 +102,7 @@ def model_phase(client, label, mode, n=4):
         ok = False
         try:
             with client.stream("POST", f"{PLATFORM}/api/chat",
+                               headers={"Authorization": f"Bearer {login(client)}"},
                                json={"threadId": None, "message": "华东仓 SKU-001 现在库存多少件", "userId": "u_ops_alice"},
                                timeout=90) as r:
                 tid = None

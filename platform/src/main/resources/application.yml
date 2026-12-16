@@ -39,6 +39,17 @@ opsintel:
     # 为什么放配置而不是硬编码：换密钥不改代码；engine 永远拿不到它（只能拿签发好的 token）。
     secret: ${OPSINTEL_APPROVAL_SECRET:dev-only-opsintel-approval-secret-change-me}
     ttl-seconds: 600                # 通行证有效期 10 分钟：够人工审批+重试，又不至于长期有效被 replay
+  # 阶段7 加餐：JWT 登录认证（裁决 m09983 手写 HS256，auth 包 5 文件 + V9__app_user.sql）
+  auth:
+    # 全局开关：true=受保护端点（/api/chat、/api/docs*）进门验令牌；
+    # false=整个认证层透明放行，Controller 回退旧行为（body 自报 userId）——评测/调试一键逃生门，
+    # 不是"选择性绕过"：要么全验要么全不验，没有"某个请求免验"的后门。
+    enabled: ${OPSINTEL_AUTH_ENABLED:true}
+    # HS256 签名密钥：与审批/下载密钥三分离（泄露一把不殃及其余两把，权限最小化同纪律）。
+    # 生产经 env OPSINTEL_AUTH_SECRET 注入（≥32 字节随机串）；dev 默认值仅本地演示，绝不进生产。
+    secret: ${OPSINTEL_AUTH_SECRET:dev-only-opsintel-auth-jwt-secret-change-me-32b}
+    ttl-seconds: 43200              # 令牌有效期 12 小时=一个工作日：下班自动失效；比审批通行证(10min)长得多，
+                                    # 因为它是"人的会话"不是"一次性动作授权"
   # 阶段6：交付物存储与下载授权（用户裁决：本地目录 + 签名下载链接，非对象存储）
   artifacts:
     # 落盘目录：相对 platform 工作目录解析到仓库 var/artifacts（var/ 已 gitignore，产物不进版本库）
