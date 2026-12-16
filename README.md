@@ -1,8 +1,39 @@
+<div align="center">
+
 # OpsIntel · agent-workbench
 
-> 面向企业业务系统的**多智能体调研与交付工作台**：Java 平台后端负责业务、治理与评测资产，Python LangGraph 引擎负责智能体编排与检索，两侧以 MCP / REST / SSE 三条契约协作。
->
-> 自建项目（全中文注释，解释"为什么"）。
+**面向企业业务系统的多智能体调研与交付工作台**
+
+Java 平台后端管业务、治理与评测资产 · Python LangGraph 引擎管智能体编排与检索 · 两侧以 MCP / REST / SSE 三条契约协作
+
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Java](https://img.shields.io/badge/Java-17%20·%20Spring%20Boot%203.5-orange.svg)](platform/)
+[![Python](https://img.shields.io/badge/Python-3.13%20·%20LangGraph%201.2-green.svg)](engine/)
+[![Eval](https://img.shields.io/badge/Eval-183%20%E9%A2%98%20%C2%B7%20%E7%A8%8B%E5%BA%8F%E5%88%A4%E5%88%86-brightgreen.svg)](docs/guide/G7-一页数字表.md)
+[![Tests](https://img.shields.io/badge/Tests-pytest%2030%20%2B%20JUnit%2018-success.svg)](docs/wiki/11-stage7-packaging.md)
+
+</div>
+
+---
+
+## 核心数字（全部程序判分，唯一出处：[一页数字表](docs/guide/G7-一页数字表.md)）
+
+| 指标 | 数值 | 说明 |
+|---|---|---|
+| 评测综合得分 | **0.1257 → 0.9617** | 同一把 183 题冻结标尺，取数通道上线前/后（23→176 题通过） |
+| 检索质量 | **hit@5 = 1.0 · faithfulness = 0.925** | Dense+BM25→RRF→重排混合检索，30 篇制度语料 |
+| 检索隔离 | **越权 20 条全空** | user + document 两元隔离，越权用户查不到别人的文档 |
+| 审批治理 | **13/13 断言** | 伪造 / 复用 / 篡改三类绕过全拒，业务表零写入 |
+| 故障韧性 | **DB 挂掉 P95 仍 115ms** | Resilience4j 熔断快速失败；主模型故障自动切 fallback，成功率仍 1.00 |
+| 多智能体 | **15/15 断言 · 前台 4.7s 不卡** | 异步深研后台跑，记忆跨重启、preset 间不串 |
+| 单任务成本 | **¥0.0097** | 计费网关微元整数账，7 次真实调用实测 |
+| 单元测试 | **pytest 30 + JUnit 18 全绿** | 单测抓到 chunking 死代码真 bug（修复后 30 篇语料切片逐字不变） |
+
+**评测三原则**：程序判分（不靠 LLM 裁判）· 数据冻结（业务库与评测集带 SHA256 哈希，标准答案独立 SQL 复算）· 线上同路（评测走真实 agent 对话链，不为跑分改 prompt）。
+
+## 为什么做这个项目
+
+准备 AI 应用开发 / Agent 工程方向的实习：市面教程项目大多是"单 Python 服务 + 一个 RAG demo"，而企业级 Agent 系统的难点在**工程治理**——审批不可绕过、故障要止损、成本要可算、评测要可复现。本项目把这些"教材不讲的部分"作为主角，自建了一个 Java + Python 双侧协作的完整工作台，全中文注释解释"为什么"，每个能力配门禁验收数字与复跑脚本。
 
 ## 架构总览（方案 B：Java 平台 + Python 引擎）
 
@@ -47,6 +78,21 @@ flowchart LR
 
 **容错分工**：业务故障（DB 挂/慢查询）= Java Resilience4j 熔断+舱壁，**快速失败不重试**；模型故障（API 抽风/限流）= Python middleware fallback 链+退避重试，**自愈**。持久故障止损、瞬时故障自愈，两套机制不混用。
 
+## 功能特性
+
+- ✅ **混合检索 RAG**：Dense（百炼 text-embedding-v3）+ BM25（bm25s+jieba）→ RRF 融合 → gte-rerank 重排；按 user+document 两元隔离
+- ✅ **评测驱动开发**：183 题冻结评测集（14 能力组 × 3 通道），程序判分，before/after 同标尺对照
+- ✅ **业务取数**：7 个语义取数工具经 MCP 暴露，SQL 现查真值（答案 331 件不是编的）
+- ✅ **审批治理 Decision Gate**：L0 自动 / L1 通知 / L2 人工裁决；HMAC 一次性通行证，模型无法绕过
+- ✅ **工具注册中心**：停用某工具 → platform 暴露面与 engine 工具面同步消失
+- ✅ **双侧容错**：业务故障 Resilience4j 熔断止损；模型故障 fallback 链自愈；全链路故障注入验收
+- ✅ **多智能体**：4 个配置级 preset + 2 同步子代理 + 1 异步深研 graph；跨会话记忆（PG 落库、重启不丢）
+- ✅ **上下文工程**：大结果 offload → 旧结果清理 → 自动摘要，三档预算
+- ✅ **沙箱交付**：模型只给数据，隔离子进程渲染 Excel/PDF，平台独立校验入库，L2 审批发布，签名下载
+- ✅ **可观测**：计费网关（微元整数账、append-only）、决策台账审计、Vue3 管理端八页
+- ✅ **用户认证 JWT**：手写三段式零依赖，PBKDF2 口令，零信任身份注入（请求体自报 userId 无效）
+- ✅ **用户端门户 + 管理端**：原生 JS 四页签工作台 / Vue3 vendored 管理面板，同源伺服零构建链
+
 ## 审批治理（Decision Gate）
 
 写操作（建单等 L2 决策）必须持平台签发的一次性通行证，模型无法绕过：
@@ -68,21 +114,6 @@ sequenceDiagram
 
 伪造 / 复用 / 篡改三类绕过全部被拒且业务表零写入；注册中心停用某工具后，platform 暴露面与 engine 工具面同步消失。
 
-## 已建成能力与验收数字
-
-| 门禁 | 能力 | 验收数字 |
-|---|---|---|
-| G1 | 双服务骨架：SSE 流式对话 + 工具调用 + 会话持久化 | 重启后会话与工具历史完整恢复 |
-| G2 | 混合检索 RAG（Dense+BM25+RRF+重排）+ 检索隔离 + 评测存储 | hit@5 = 1.0，faithfulness = 0.925，越权 20 条全空 |
-| G3 | 业务工具经 MCP 暴露 + 工具注册中心 + 审批 Decision Gate | 13/13 断言：审批建单 / 三类绕过全拒 / 启停同步 |
-| E1–E4 | **评测驱动**：冻结业务库 + 冻结 183 题评测集（14 能力组×3 通道，全程序判分）+ 7 个语义取数工具 + 认证注入 | 同标尺 before/after：**0.1257 → 0.9617**（23→176/183） |
-| G4 | 双侧容错 + 故障注入 | 10/10 断言：DB_DOWN 成功率 1.00→0.00、熔断 OPEN、快速失败 P95 仍 115ms；主模型故障时自动换 qwen-flash **成功率仍 1.00** |
-| G5 | 多智能体 + 记忆 + 上下文工程：4 个配置级 preset、2 同步子代理 + 1 异步研究 graph、跨会话记忆、offload/清理/摘要三档预算、skills 渐进披露 | 15/15 断言 + 重启后记忆 1/1；异步跑着前台 4.7s 不卡；preset 工具面 19/18/11 且记忆不串 |
-| G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
-| G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端六页、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 4 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
-
-评测三原则：**程序判分**（不靠 LLM 裁判）、**数据冻结**（业务库与评测集带 SHA256 冻结哈希，标准答案独立 SQL 复算）、**线上同路**（评测走真实 agent 对话链，不为跑分改 prompt）。评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
-
 ## 技术栈
 
 | 侧 | 技术 |
@@ -91,24 +122,28 @@ sequenceDiagram
 | engine | Python 3.13 · LangGraph 1.2 / langchain 1.5 · langchain-mcp-adapters · Chroma（嵌入式向量）· bm25s + jieba · 百炼 text-embedding-v3 / gte-rerank-v2 · openpyxl / reportlab（沙箱内生成 Excel/PDF） |
 | 模型 | 百炼 qwen-plus（主）→ qwen-flash（fallback）；DeepSeek 跨平台末跳已就绪待 key |
 | 评测 | 自研程序判分器 + 线上同路 runner，run/case 落 platform 库（append-only）；单测 pytest（engine/tests）+ JUnit5（platform/src/test） |
-| 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI |
+| 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI · Docker Desktop（部署形态体验） |
 
 ## 仓库结构
 
 ```
 agent-workbench/
-├─ platform/          Java 平台后端（controller / service / gate / registry / eval / billing；src/test JUnit；static/admin Vue3 管理端）
-├─ engine/            Python Agent 引擎（app/agent_factory.py 四 graph；app/rag、app/mcp、app/middleware、app/subagents、app/sandbox、app/deliverables；tests/ pytest；presets_custom/ YAML 自定义 preset）
-├─ eval/              判分器 scorer.py + 线上同路 runner + 报告
+├─ platform/          Java 平台后端（controller / service / gate / registry / eval / billing / auth；
+│                     src/test JUnit；static/portal 用户门户 + static/admin Vue3 管理端）
+├─ engine/            Python Agent 引擎（app/agent_factory.py 四 graph；app/rag、app/mcp、app/middleware、
+│                     app/subagents、app/sandbox、app/deliverables；tests/ pytest；presets_custom/ YAML 自定义 preset）
+├─ eval/              判分器 scorer.py + 线上同路 runner + 验收报告（只留证据链 14 份）
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
-├─ infra/migrations/  V2–V10 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物 / 用户账号 / 账号停用位）
-├─ docs/wiki/         00–13 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态、13=用户认证 JWT）
-├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
-├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
-├─ docs/概念复习笔记.md  概念讲义（比喻+真数据+承重决策）
-├─ docs/design/评测集设计.md    评测规格与判分设计
-└─ AGENTS.md          AI 协作公约（注释规范 / 决策纪律 / 架构红线）
+├─ infra/migrations/  V2–V10 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物 / 用户账号 / 停用位）
+├─ docs/
+│  ├─ wiki/           00–13 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态、13=JWT 认证）
+│  ├─ design/         设计决策档（阶段5设计 / 阶段6设计 / 评测集设计）
+│  ├─ guide/          对外交付档（G7-一页数字表 / 演示脚本 / JD对照表）
+│  ├─ diagrams/       23 张图解（HTML 可交互 + PNG，含推荐阅读顺序）
+│  └─ samples/        真实产出的报告样本（xlsx / pdf，经审批发布）
+├─ AGENTS.md          AI 协作公约（注释规范 / 决策纪律 / 架构红线）
+└─ LICENSE            Apache-2.0
 ```
 
 ## 快速开始
@@ -133,17 +168,15 @@ scripts/run-eval-v2.ps1                 # 183 题线上同路评测
 scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 表
 ```
 
-对话入口：`POST /api/chat`（SSE）。**JWT 认证已上线**（wiki/13）：先 `POST /api/auth/login`
-（如 `{"username":"alice","password":"alice123"}`）拿 token，聊天带 `Authorization: Bearer <token>`；
-身份由服务端从令牌解析注入，请求体自报 `userId` 无效（零信任）。演示账号 = `infra/migrations/V9__app_user.sql`
-种子：alice/alice123、bob/bob123、carol/carol123、admin/admin123（故意公开，演示道具不是秘密）。
-更多账号由管理端「用户管理」页开户（需 admin 令牌；停用=登录被拒但历史数据完好，可逆）。
+### 访问入口
 
-用户端门户：`http://127.0.0.1:8080/portal/`（单文件零构建原生 JS：登录遮罩 + 对话/我的文档/交付物/
-会话历史四页签，续聊 localStorage、SSE 流式气泡；与评测同路走 `/api/chat`，裁决 m09287/m09369）。
+| 入口 | 地址 | 说明 |
+|---|---|---|
+| 用户端门户 | `http://127.0.0.1:8080/portal/` | 登录遮罩 + 对话 / 我的文档 / 交付物 / 会话历史四页签（单文件零构建原生 JS，与评测同路走 `/api/chat`） |
+| 管理端 | `http://127.0.0.1:8080/admin/` | Vue3 八页：总览 / 决策台账 / 注册表启停 / 计费 / presets / 交付物 / 故障注入 / 用户管理 |
+| 对话 API | `POST /api/chat`（SSE） | 需 JWT：先 `POST /api/auth/login` 拿 token，再带 `Authorization: Bearer <token>` |
 
-管理端：`http://127.0.0.1:8080/admin/`（Vue3 八页：总览 / 决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入 / 用户管理；
-dev 形态无鉴权——本期 JWT 只覆盖 `/api/chat` 与 `/api/docs/**`，边界如实见 wiki/13 §2）。
+**JWT 认证**（[wiki/13](docs/wiki/13-auth-jwt.md)）：身份由服务端从令牌解析注入，请求体自报 `userId` 无效（零信任）。演示账号 = `infra/migrations/V9__app_user.sql` 种子：alice/alice123、bob/bob123、carol/carol123、admin/admin123（**故意公开**，演示道具不是秘密）。更多账号由管理端「用户管理」页开户（需 admin 令牌；停用=登录被拒但历史数据完好，可逆）。dev 形态管理端页面本身无鉴权——本期 JWT 只覆盖 `/api/chat` 与 `/api/docs/**`，边界如实见 wiki/13 §2。
 
 ```powershell
 # 4) 测试与实验
@@ -154,12 +187,35 @@ python scripts/ablation_rrf_vs_dense.py       # RRF vs 纯 dense 消融（18 道
 scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验收
 ```
 
-## 路线进度（门禁制，不按日期）
+## 已建成能力与验收数字（门禁制，不按日期）
 
-- ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错 · ✔ G5 多智能体+记忆+上下文工程 · ✔ G6 沙箱交付 · ✔ G7 可观测+包装
-- 剩余为用户侧动作：按 [docs/guide/演示脚本.md](docs/guide/演示脚本.md) 录制 3 分钟 demo 视频；确认后仓库转公开。
+| 门禁 | 能力 | 验收数字 |
+|---|---|---|
+| G1 | 双服务骨架：SSE 流式对话 + 工具调用 + 会话持久化 | 重启后会话与工具历史完整恢复 |
+| G2 | 混合检索 RAG（Dense+BM25+RRF+重排）+ 检索隔离 + 评测存储 | hit@5 = 1.0，faithfulness = 0.925，越权 20 条全空 |
+| G3 | 业务工具经 MCP 暴露 + 工具注册中心 + 审批 Decision Gate | 13/13 断言：审批建单 / 三类绕过全拒 / 启停同步 |
+| E1–E4 | **评测驱动**：冻结业务库 + 冻结 183 题评测集（14 能力组×3 通道，全程序判分）+ 7 个语义取数工具 + 认证注入 | 同标尺 before/after：**0.1257 → 0.9617**（23→176/183） |
+| G4 | 双侧容错 + 故障注入 | 10/10 断言：DB_DOWN 成功率 1.00→0.00、熔断 OPEN、快速失败 P95 仍 115ms；主模型故障时自动换 qwen-flash **成功率仍 1.00** |
+| G5 | 多智能体 + 记忆 + 上下文工程：4 个配置级 preset、2 同步子代理 + 1 异步研究 graph、跨会话记忆、offload/清理/摘要三档预算、skills 渐进披露 | 15/15 断言 + 重启后记忆 1/1；异步跑着前台 4.7s 不卡；preset 工具面 19/18/11（G5 验收时点）且记忆不串 |
+| G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
+| G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 18 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
+| — | 用户认证 JWT（wiki/13）：登录 / PBKDF2 口令 / 手写三段式 JWT / 零信任注入 / 用户管理页 | 7+7 JUnit 安全用例钉死（alg=none、篡改、过期、异密钥全拒）；评测 183 题真登录重跑 **0.9617 零回退** |
+
+评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 
 ## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [docs/guide/G7-一页数字表.md](docs/guide/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
+| [docs/guide/演示脚本.md](docs/guide/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
+| [docs/guide/JD对照表.md](docs/guide/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
+| [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：23 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
+| [docs/design/](docs/design/) | 设计决策档：阶段5设计（多智能体/记忆/上下文）· 阶段6设计（沙箱交付）· 评测集设计（规格冻结与判分） |
+| [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
+| [AGENTS.md](AGENTS.md) | AI 协作公约（注释四层 / 决策纪律 / 架构红线） |
+
+阶段导读（wiki）：
 
 | 文档 | 内容 |
 |---|---|
@@ -177,11 +233,15 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
 | [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照，Docker 与 compose 的真实位置 |
 | [docs/wiki/13-auth-jwt.md](docs/wiki/13-auth-jwt.md) | 用户认证 JWT：威胁模型（防/不防如实表）、PBKDF2、手写 JWT、零信任注入、评测同路真登录 |
-| [docs/guide/G7-一页数字表.md](docs/guide/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
-| [docs/guide/演示脚本.md](docs/guide/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
-| [docs/guide/JD对照表.md](docs/guide/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
-| [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：23 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
-| [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
-| [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |
-| [docs/design/评测集设计.md](docs/design/评测集设计.md) | 评测规格冻结与判分设计 |
-| [AGENTS.md](AGENTS.md) | AI 协作公约（注释四层 / 决策纪律 / 架构红线） |
+
+## 已知边界（如实记录）
+
+- 场景数据是 mock（冻结业务库 + 30 篇制度语料），但**工程与数字是真的**：所有验收数字可复跑复现。
+- 沙箱是进程级隔离（临时目录/超时强杀/环境白名单/`python -I`），**不声称容器级安全**。
+- dev 形态管理端页面与部分只读 API 无鉴权（JWT 只覆盖 `/api/chat`、`/api/docs/**`、`/api/admin/**`）；`/api/threads/**` 知道 tid 可读。
+- 登录无限流；令牌无 refresh/吊销（ttl 12h，退出=清客户端）。
+- RRF vs 纯 dense 消融 delta=0（30 篇语料下 BM25 腿无增量），如实记录不硬凹。
+
+## License
+
+[Apache License 2.0](LICENSE) © 2026 OpsIntel agent-workbench authors
