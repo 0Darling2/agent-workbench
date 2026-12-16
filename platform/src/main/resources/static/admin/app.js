@@ -35,6 +35,7 @@ createApp({
         { id: 'presets',   ico: '🤖', name: 'Agent Presets' },
         { id: 'artifacts', ico: '📦', name: '交付物' },
         { id: 'debug',     ico: '🧪', name: '故障注入 / 评测' },
+        { id: 'users',     ico: '👤', name: '用户管理' },
       ],
       tab: 'overview',
       // 各 tab 数据
@@ -45,6 +46,13 @@ createApp({
       artifacts: [], artifactGroup: '',
       fault: {}, faultMode: 'NONE', faultSlowMs: 2000,
       evalRuns: [],
+      // ---- 用户管理（裁决 m10281）：admin 令牌与门户令牌分键存（同源 localStorage 互不干扰）----
+      users: [],
+      adminToken: localStorage.getItem('opsintel_admin_token') || '',
+      adminMe: null,                                     // {username,userId,role}，null=未登录（显示登录卡）
+      admLogin: { username: 'admin', password: '' },     // 演示口令 admin123 是文档公开的，用户名预填省打字
+      newU: { username: '', userId: '', password: '', role: 'user' },  // 建账号表单
+      creating: false,                                   // 建账号按钮防连点（PBKDF2 21万轮要 ~0.1s）
       // 交互态：toast 队列 / 通行证模态 / 确认框（confirmState.resolve 由按钮回填）
       toasts: [], tokenModal: null, confirmState: null,
       // name → 中文 label 映射（m09518：前端少露英文；启动时拉一次，各页翻译用）
@@ -64,6 +72,7 @@ createApp({
         presets:   'agent 注册中心：工具白名单 + 模型档 + skills + 预算',
         artifacts: '沙箱产物台账：校验 / sha256 / 发布状态 / 下载',
         debug:     'G4 故障注入开关 + 183 题评测 run 历史',
+        users:     '账号开户 / 停用（需 admin 令牌）：停用=登录被拒但历史数据完好，可逆',
       }[this.tab] || '';
     },
     pendingCount() { return this.decisions.filter(d => d.status === 'pending').length; },
@@ -117,6 +126,7 @@ createApp({
         presets: this.loadPresets,
         artifacts: this.loadArtifacts,
         debug: () => Promise.all([this.loadFault(), this.loadEvalRuns()]),
+        users: () => this.adminMe ? this.loadUsers() : Promise.resolve(),  // 未登录不拉（拉了也是 401）
       };
       (loaders[this.tab] || (() => Promise.resolve()))()
         .catch(e => this.toast(String(e.message || e), 'err'));
@@ -270,6 +280,73 @@ createApp({
       return '—';
     },
 
+    // ---- ⑦ 用户管理（裁决 m10281：管理端开户/停用；破坏性操作必须真 admin 令牌）----
+    /** 带 admin 令牌的 fetch：401 自动退回登录卡（令牌过期/被清），其余错误抛给调用方 toast。 */
+    async ja(url, opts) {
+      const r = await fetch(url, { ...opts, headers: { ...(opts && opts.headers || {}), Authorization: 'Bearer ' + this.adminToken } });
+      if (r.status === 401) { this.adminLogout(); throw new Error('admin 令牌已过期，请重新登录'); }
+      if (!r.ok) {
+        let detail = '';
+        try { detail = (await r.json()).error || ''; } catch (e) { /* 无 body 就算了 */ }
+        throw new Error(detail || `${url} → HTTP ${r.status}`);
+      }
+      return r.json();
+    },
+    /** 登录换 admin 令牌：非 admin 角色即使密码对也拒进（授权在角色，不在口令）。 */
+    async adminLogin() {
+      try {
+        const r = await this.j('/api/auth/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: this.admLogin.username, password: this.admLogin.password }),
+        });
+        if (r.role !== 'admin') { this.toast(`账号 ${r.username} 不是管理员（role=${r.role}），用户管理需要 admin 角色`, 'err'); return; }
+        this.adminToken = r.token;
+        localStorage.setItem('opsintel_admin_token', r.token);
+        this.adminMe = r;
+        this.admLogin.password = '';
+        this.toast(`已以 ${r.username}（管理员）登录用户管理`, 'ok');
+        await this.loadUsers();
+      } catch (e) { this.toast(String(e.message || e), 'err'); }
+    },
+    adminLogout() {
+      this.adminToken = ''; this.adminMe = null; this.users = [];
+      localStorage.removeItem('opsintel_admin_token');
+    },
+    async loadUsers() { this.users = await this.ja('/api/admin/users'); },
+    /** 建账号：哈希在服务端生成（PasswordUtil，21万轮+随机盐），前端只发明文走本机 HTTP。 */
+    async createUser() {
+      if (!this.newU.username || !this.newU.userId || !this.newU.password) { this.toast('用户名 / 业务身份串 / 密码都要填', 'err'); return; }
+      if (this.newU.password.length < 6) { this.toast('密码至少 6 位', 'err'); return; }
+      this.creating = true;
+      try {
+        const r = await this.ja('/api/admin/users', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(this.newU),
+        });
+        this.toast(`账号 ${r.username}（${r.userId}，${r.role === 'admin' ? '管理员' : '普通用户'}）已创建，现在就能在门户登录`, 'ok');
+        this.newU = { username: '', userId: '', password: '', role: 'user' };
+        await this.loadUsers();
+      } catch (e) { this.toast(String(e.message || e), 'err'); }
+      finally { this.creating = false; }
+    },
+    /** 停用/恢复：停用即下次登录被拒（在线令牌 12h 内仍有效——无吊销是如实记录的边界）；不能停自己（服务端同款防自锁）。 */
+    async toggleUser(u) {
+      if (!u.disabled) {
+        const ok = await this.ask(`停用账号 ${u.username}（${u.user_id}）？该账号将无法登录；历史数据（会话/文档/工单/计费）保留完好，可随时恢复。`, true);
+        if (!ok) return;
+      }
+      try {
+        await this.ja(`/api/admin/users/${encodeURIComponent(u.username)}/disabled`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ disabled: !u.disabled }),
+        });
+        this.toast(`${u.username} → ${u.disabled ? '已恢复，可正常登录' : '已停用，登录将被拒'}`, 'ok');
+        await this.loadUsers();
+      } catch (e) { this.toast(String(e.message || e), 'err'); }
+    },
+    /** 角色/状态中文化（表格里给人话，原值 title 备查）。 */
+    roleZh(r) { return { user: '普通用户', admin: '管理员' }[r] || r; },
+
     /** 时间戳缩短显示（ISO → MM-DD HH:mm:ss）。 */
     short(ts) { return ts ? String(ts).replace('T', ' ').slice(5, 19) : '—'; },
     /** 相对时间（"3 分钟前"）：比裸时间戳更快建立直觉；超 48h 回落绝对时间。 */
@@ -293,6 +370,16 @@ createApp({
       const list = d.presets || d || [];
       this.presetMap = Object.fromEntries(list.map(p => [p.name, p.label || p.name]));
     }).catch(() => {});
+    // admin 令牌自检（与门户同款思路）：刷新页面后 localStorage 里的令牌可能已过期/被撤角色，
+    // 先问 /api/auth/me 再决定用户管理页显示表格还是登录卡——避免"点进去每个请求都 401"
+    if (this.adminToken) {
+      this.j('/api/auth/me', { headers: { Authorization: 'Bearer ' + this.adminToken } })
+        .then(me => {
+          if (me.role === 'admin') { this.adminMe = me; if (this.tab === 'users') this.loadUsers().catch(() => {}); }
+          else this.adminLogout();   // 令牌还在但角色被改（数据库直改）→ 清掉重新登录
+        })
+        .catch(() => this.adminLogout());
+    }
     // 待批是时效性数据（通行证 600s 过期）→ 总览/台账页 15s 静默刷新；失败不吵（toast 只报一次会刷屏，静默吞）
     setInterval(() => {
       if (this.tab === 'overview') this.loadOverview().catch(() => {});

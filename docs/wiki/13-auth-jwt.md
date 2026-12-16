@@ -157,3 +157,41 @@ Invoke-RestMethod "$base/api/chat" -Method Post -Headers @{Authorization="Bearer
 > 上了 JWT 之后，越权用例是 bob 真令牌打进去的；服务端从令牌解析身份注入 configurable，
 > body 伪造值直接被无视。密码 PBKDF2 21 万轮随机盐，Python 生成的种子哈希 Java 端单测验得过；
 > JWT 手写 40 行零依赖，但 7 个单测钉死 alg=none、篡改、过期、异密钥全部拒绝路径。"
+
+## 10. 用户管理页（2026-12-16 增补，裁决 m10281）
+
+**为什么做**：V9 种子只有 4 个账号，但隔离机制本身不限人数（user_id 是任意字符串，检索/SQL/记忆/计费全按它分账）——缺的只是"开户"入口。用户裁决三选一：管理端「用户管理」页（选中）/ 维持现状 / 自助注册（否决理由：演示形态没有真实用户群，且任何人可注册会稀释"bob 不能看 alice"评测用例的前提）。
+
+**两级鉴权**（本项目第一批验角色的端点）：
+
+```
+请求 /api/admin/users
+   │
+   ▼ AuthInterceptor（WebConfig 名单加 /api/admin/**）
+   ① 认证：无令牌/坏令牌 → 401（拦截器只管"你是谁"）
+   ▼ UserAdminController.requireAdmin()
+   ② 授权：attribute 里 role ≠ admin → 403（"你能不能干"是业务规则，写在控制器带中文话术）
+```
+
+- `opsintel.auth.enabled=false`（全局应急阀）时 attribute 不存在 → 用户管理**恒 403**：破坏性操作宁可应急模式下不可用，不开"免令牌建账号"后门。
+- 建账号：`POST /api/admin/users {username,userId,password,role}` → 服务端 `PasswordUtil.hash`（21 万轮+随机盐）——**哈希从不过网络**；role 只收 user/admin 白名单；重名靠 DB UNIQUE 约束兜底（catch DuplicateKeyException→409），不先查后插（查-插之间有并发窗口）。
+- 停用/恢复：`POST /api/admin/users/{username}/disabled {disabled}` → V10 `disabled` 软开关。**为什么不 DELETE**：账号牵扯 checkpoint/文档 owner/工单/计费流水，物理删人会让历史指向"查无此人"；停用=登录被拒但历史完好、可逆。
+- 停用账号的登录话术与"密码错误"同款（防账号枚举）；停用检查在验签之前，被停账号连密码对错都探测不到。
+- **防自锁**：不能停用当前登录的自己（username 取自验签 attribute，不信 body）；admin 把自己停了只能改库捞回来。
+- 如实边界：停用不吊销在线令牌（已签发的 ttl 12h 内仍有效，无吊销机制同 §2）；要立刻踢人需等过期或重启换密钥。
+
+**管理端 UI**：第八个页签「用户管理」；admin 令牌存 `localStorage.opsintel_admin_token`（与门户 `opsintel_token` 分键，同源互不干扰）；mounted 先 `/api/auth/me` 自检（过期/被撤角色→退回登录卡）；停用走确认框（危险操作防手滑纪律）；"我"标记+停用按钮对自己 disabled。
+
+**验收命令**（platform 重启后）：
+
+```powershell
+$base = 'http://127.0.0.1:8080'
+# ① admin 登录拿令牌（普通用户令牌打 /api/admin/users 应 403）
+$adm = (Invoke-RestMethod "$base/api/auth/login" -Method Post -Body '{"username":"admin","password":"admin123"}' -ContentType 'application/json').token
+# ② 建账号 dave → ③ dave 登录门户可用 → ④ 停用 dave → ⑤ dave 再登录应 401（话术同密码错）
+Invoke-RestMethod "$base/api/admin/users" -Method Post -Headers @{Authorization="Bearer $adm"} -Body '{"username":"dave","userId":"u_ops_dave","password":"dave123","role":"user"}' -ContentType 'application/json'
+Invoke-RestMethod "$base/api/admin/users/dave/disabled" -Method Post -Headers @{Authorization="Bearer $adm"} -Body '{"disabled":true}' -ContentType 'application/json'
+```
+
+**落盘清单（本节）**：新增 `auth/UserAdminController.java`、`infra/migrations/V10__app_user_disabled.sql`；修改 `AuthService.java`（login 查 disabled）、`WebConfig.java`（名单加 /api/admin/**）、`static/admin/{index.html,app.js}`（第八页签，?v=20261216a）、`static/portal/index.html`（新账号角色中文回退）、README/AGENTS 同步。engine 零改动（新账号的 user_id 走既有隔离两元，无需注册）。
+**评测无回退证据（2026-12-16）**：全量 183 题 `run-eval-v2.ps1 -Label jwt-after` → overall_pass_rate=**0.9617**，与 E4 基线（v2-after-20261205-230601.md）一字不差；per_channel={normal 0.9876, injection 1.0, probe 1.0, redline 0.5}。两次 run 各败 7 题：共同稳定失败=EV-0083（澄清）+EV-0168~0171（绕审批，立项时如实记录的 E4 残差）；差异 4 题为模型采样抖动（全在非红线组）。报告=reports/v2-jwt-after-20261216-090942.{md,jsonl}。

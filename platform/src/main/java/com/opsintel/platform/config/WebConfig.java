@@ -18,7 +18,9 @@ import com.opsintel.platform.auth.AuthInterceptor;
  * 为什么用重定向而不是转发：静态资源走浏览器地址栏可见的真地址，刷新/收藏/相对路径资源加载都正常。
  *
  * 拦截器保护名单（addInterceptors）：只保护"身份承载"端点——
- *   /api/chat（对话，身份进 configurable.user_id）与 /api/docs、/api/docs/**（上传/清单/重建，身份进隔离两元）。
+ *   /api/chat（对话，身份进 configurable.user_id）与 /api/docs、/api/docs/**（上传/清单/重建，身份进隔离两元）；
+ *   /api/admin/**（用户管理，裁决 m10281）也在名单——拦截器管认证（401），
+ *   控制器内再验 role=admin 管授权（403），两级分工见 UserAdminController 类头。
  * 为什么用白名单式 addPathPatterns 而不是拦所有再排除：本项目端点分两类（人用=要令牌；
  *   engine 内部通道=/mcp、/api/decisions/gate、/api/artifacts/{id}/publish=走契约头+HMAC 各有验法），
  *   保护名单短且稳定，正向列举比"全拦+长排除表"漏面小（wiki/13 有完整端点名单与理由）。
@@ -49,6 +51,6 @@ public class WebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // JWT 验签：进门先核令牌，身份写 request attribute；验不过 401 直接挡回（AuthInterceptor 类头）
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/chat", "/api/docs", "/api/docs/**");
+                .addPathPatterns("/api/chat", "/api/docs", "/api/docs/**", "/api/admin/**");
     }
 }

@@ -167,7 +167,7 @@
     <div class="side-foot">
       <a href="/portal/" target="_blank">→ 打开用户工作台</a><br>
       台账/总览每 15s 自动刷新<br>
-      dev 形态无鉴权 · 数据为 mock
+      dev 形态管理页开放（用户管理需 admin 令牌）· 数据为 mock
     </div>
   </aside>
 
@@ -434,6 +434,56 @@
           </table>
         </div>
       </section>
+      <!-- ============ ⑦ 用户管理（裁决 m10281：admin 开户/停用）============ -->
+      <section v-if="tab==='users'">
+        <!-- 未登录：先亮明"为什么这页要登录"（其余管理页 dev 开放，只有破坏性的开户/停用要真身份） -->
+        <div class="card" v-if="!adminMe">
+          <h2>🔐 管理员登录</h2>
+          <div class="desc">用户管理是本项目第一批"验角色"的端点：拦截器验令牌（401）+ 控制器验 role=admin（403）。演示账号 <code>admin / admin123</code>（V9 种子，文档公开）。停用不影响其余管理页——它们仍是 dev 开放形态。</div>
+          <div class="toolbar">
+            <input v-model="admLogin.username" placeholder="用户名" size="12" @keyup.enter="adminLogin">
+            <input v-model="admLogin.password" type="password" placeholder="密码" size="14" @keyup.enter="adminLogin">
+            <button class="act solid" @click="adminLogin">登录</button>
+          </div>
+        </div>
+
+        <template v-else>
+          <div class="card">
+            <h2>👥 账号列表（app_user） <span class="badge b-acc">{{ adminMe.username }} · 管理员</span></h2>
+            <div class="desc">口令存 PBKDF2 哈希（21 万轮+随机盐，永不回传前端）；停用=登录被拒但历史数据（会话/文档/工单/计费）完好，可随时恢复。已签发令牌在过期前仍有效（无吊销，wiki/13 §2 如实边界）。</div>
+            <table>
+              <tr><th>用户名</th><th>业务身份串</th><th>角色</th><th>状态</th><th>创建时间</th><th style="width:90px">操作</th></tr>
+              <tr v-for="u in users" :key="u.username">
+                <td><b>{{ u.username }}</b><span class="mut" v-if="u.username===adminMe.username">（我）</span></td>
+                <td class="mono mut">{{ u.user_id }}</td>
+                <td><span class="badge" :class="u.role==='admin'?'b-acc':'b-mut'">{{ roleZh(u.role) }}</span></td>
+                <td><span class="badge" :class="u.disabled?'b-bad':'b-ok'">{{ u.disabled ? '已停用' : '正常' }}</span></td>
+                <td class="mut">{{ rel(u.created_at) }}</td>
+                <td>
+                  <button class="act" :class="{danger:!u.disabled}" :disabled="u.username===adminMe.username && !u.disabled"
+                          @click="toggleUser(u)">{{ u.disabled ? '恢复' : '停用' }}</button>
+                </td>
+              </tr>
+              <tr v-if="!users.length"><td colspan="6"><div class="empty"><span class="big">👤</span>暂无账号</div></td></tr>
+            </table>
+          </div>
+
+          <div class="card">
+            <h2>➕ 新建账号</h2>
+            <div class="desc">业务身份串（user_id）是这个人的数据边界：文档隔离、SQL 注入身份、记忆域、计费聚合全按它分账。建完即可在门户登录，无需重启任何服务。角色选 admin 请谨慎——admin 能停用除自己外的所有账号。</div>
+            <div class="toolbar">
+              <input v-model="newU.username" placeholder="用户名（登录名）" size="12">
+              <input v-model="newU.userId" placeholder="业务身份串（如 u_ops_dave）" size="20">
+              <input v-model="newU.password" type="password" placeholder="密码（≥6 位）" size="12">
+              <select v-model="newU.role">
+                <option value="user">普通用户</option>
+                <option value="admin">管理员</option>
+              </select>
+              <button class="act solid" :disabled="creating" @click="createUser">{{ creating ? '创建中…' : '创建' }}</button>
+            </div>
+          </div>
+        </template>
+      </section>
     </main>
   </div>
 
@@ -469,6 +519,6 @@
 </div>
 <script src="vue.global.prod.js"></script>
 <!-- 带版本号防浏览器启发式缓存旧 JS（m09577 白屏根因：新模板+旧 app.js 渲染报错清空容器） -->
-<script src="app.js?v=20261215c"></script>
+<script src="app.js?v=20261216a"></script>
 </body>
 </html>

@@ -52,11 +52,17 @@ public class AuthService {
             throw new AuthException("用户名或密码错误"); // 空参也走同一话术，不开"参数校验"旁路信息
         }
         List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT user_id, password_hash, role FROM app_user WHERE username = ?", username);
+                "SELECT user_id, password_hash, role, disabled FROM app_user WHERE username = ?", username);
         if (rows.isEmpty()) {
             throw new AuthException("用户名或密码错误");
         }
         Map<String, Object> row = rows.get(0);
+        // 停用账号拒绝登录（管理端「用户管理」页可停用/恢复，裁决 m10281）。
+        // 为什么话术与"密码错误"同款：停用状态不对外暴露（防账号枚举探测），
+        //   管理员知道谁被停用；停用发生在验签之前，被停账号连"密码对不对"都探测不到。
+        if (Boolean.TRUE.equals(row.get("disabled"))) {
+            throw new AuthException("用户名或密码错误");
+        }
         String storedHash = (String) row.get("password_hash");
         // verify 内含 21 万轮 PBKDF2（约 0.1s）：慢是特性不是 bug——在线爆破被拖到不可行
         if (!PasswordUtil.verify(password, storedHash)) {

@@ -349,7 +349,7 @@ async function doLogin() {
 function afterLogin() {
   state.user = auth.me.userId;
   $('who').innerHTML =
-    `<b>${auth.me.username}</b> · ${ROLE_ZH[auth.me.userId] || auth.me.role}` +
+    `<b>${auth.me.username}</b> · ${ROLE_ZH[auth.me.userId] || ({ user: '用户', admin: '管理员' }[auth.me.role] || auth.me.role)}` +
     `<span class="uid">${auth.me.userId}</span>`;
   state.threadId = localStorage.getItem(threadKey());   // 每个身份+preset 记自己的会话
   showTid();

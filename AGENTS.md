@@ -129,9 +129,9 @@
   `billing_model_price`，**全整数微元账**，未知模型 0 价）→ `billing_usage` append-only。
   fail-open：上报失败不阻断对话；**流式必须 `stream_usage=True`** 否则 usage=None（探针实证）。
 - 管理端：Vue3 vendored（`platform/src/main/resources/static/admin/`，npmmirror 拉的
-  vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 七页
-  （总览 + 决策台账/注册表/计费/presets/交付物/故障注入）；
-  dev 形态**无鉴权**，别当生产面板用。
+  vue.global.prod.js，无构建链），同源伺服零 CORS，`http://127.0.0.1:8080/admin/` 八页
+  （总览 + 决策台账/注册表/计费/presets/交付物/故障注入/用户管理）；
+  dev 形态**除用户管理外无鉴权**，别当生产面板用；用户管理页需 admin 令牌（裁决 m10281）。
 - 用户端门户（裁决 m09287 建聊天页 → m09369 扩四页签）：`platform/src/main/resources/static/portal/index.html`
   单文件零构建，`http://127.0.0.1:8080/portal/`（`config/WebConfig.java` 重定向 /admin、/portal、/chat
   到各自 index.html，Boot 3 不自动补尾斜杠）；登录遮罩+对话/我的文档/交付物/会话历史四页签；
@@ -159,9 +159,13 @@
   （alice/alice123、bob/bob123、carol/carol123、admin/admin123，**故意公开**，裁决 m09983 保留弱密码）。
 - 口令：PBKDF2-HMAC-SHA256，210 000 轮 + 16B 随机盐，格式自描述 `pbkdf2$210000$saltB64$hashB64`；
   登录失败统一话术"用户名或密码错误"（防枚举）；verify 常数时间比较。
-- 拦截面（WebConfig **白名单式正向列举**）：`/api/chat`、`/api/docs`、`/api/docs/**` →
+- 拦截面（WebConfig **白名单式正向列举**）：`/api/chat`、`/api/docs`、`/api/docs/**`、`/api/admin/**` →
   AuthInterceptor 验 Bearer，失败 401 JSON（显式 UTF-8，不给 500）。engine 机器通道
   （`/mcp`、`/api/decisions/gate`、`/api/artifacts/{id}/publish`）走契约头+HMAC，**不进名单**。
+- 用户管理（裁决 m10281，两级鉴权）：拦截器管认证（401）+ `UserAdminController` 内验
+  role=admin 管授权（403）；建账号服务端生成 PBKDF2 哈希（前端只发明文）；停用=V10
+  `disabled` 软开关（登录被拒、历史数据完好、可逆），停用账号登录话术与密码错同款（防枚举）；
+  不能停用自己（防自锁）；`opsintel.auth.enabled=false` 时用户管理恒 403（破坏性操作不开免令牌后门）。
 - **零信任注入**：Controller 一律 `request.getAttribute(AuthInterceptor.ATTR_USER_ID)` 优先；
   body/表单 userId 仅作 `opsintel.auth.enabled=false` 时回退（全局应急阀，非选择性绕过）。
   DocController 两者都无 → 400（不静默缺省 alice，防串门）。
@@ -175,4 +179,5 @@
   ingest 按文档 owner 各自登录、批末 rebuild 用 admin；e4_smoke 断言 8 = 无令牌必须 401。
   新增打 `/api/chat`、`/api/docs/**` 的脚本一律照此办理（AUTH_ACCOUNTS 缓存登录）。
 - 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、管理端及
-  `/api/decisions|registry|billing|presets|artifacts` dev 开放、登录无限流、localStorage XSS dev 接受。
+  `/api/decisions|registry|billing|presets|artifacts` dev 开放（**用户管理除外**，需 admin 令牌）、
+  登录无限流、localStorage XSS dev 接受、停用不吊销在线令牌（ttl 12h 内仍有效）。

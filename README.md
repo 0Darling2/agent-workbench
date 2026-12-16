@@ -102,7 +102,7 @@ agent-workbench/
 ├─ eval/              判分器 scorer.py + 线上同路 runner + 报告
 ├─ data/              冻结语料 / 业务数据 CSV / 评测集（含 freeze.json 哈希）
 ├─ scripts/           启动、数据生成、灌库、各门禁验收与故障注入脚本
-├─ infra/migrations/  V2–V9 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物 / 用户账号）
+├─ infra/migrations/  V2–V10 SQL（评测存储 / 工单+台账+注册 / 业务库 / 取数工具注册 / 记忆 / 交付物 / 用户账号 / 账号停用位）
 ├─ docs/wiki/         00–13 阶段导读（每阶段一篇，含踩坑与复跑法；12=部署形态、13=用户认证 JWT）
 ├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
 ├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
@@ -137,11 +137,12 @@ scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 
 （如 `{"username":"alice","password":"alice123"}`）拿 token，聊天带 `Authorization: Bearer <token>`；
 身份由服务端从令牌解析注入，请求体自报 `userId` 无效（零信任）。演示账号 = `infra/migrations/V9__app_user.sql`
 种子：alice/alice123、bob/bob123、carol/carol123、admin/admin123（故意公开，演示道具不是秘密）。
+更多账号由管理端「用户管理」页开户（需 admin 令牌；停用=登录被拒但历史数据完好，可逆）。
 
 用户端门户：`http://127.0.0.1:8080/portal/`（单文件零构建原生 JS：登录遮罩 + 对话/我的文档/交付物/
 会话历史四页签，续聊 localStorage、SSE 流式气泡；与评测同路走 `/api/chat`，裁决 m09287/m09369）。
 
-管理端：`http://127.0.0.1:8080/admin/`（Vue3 七页：总览 / 决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入；
+管理端：`http://127.0.0.1:8080/admin/`（Vue3 八页：总览 / 决策台账审计 / 工具注册表启停 / 计费 / presets / 交付物 / 故障注入 / 用户管理；
 dev 形态无鉴权——本期 JWT 只覆盖 `/api/chat` 与 `/api/docs/**`，边界如实见 wiki/13 §2）。
 
 ```powershell
