@@ -137,7 +137,7 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 **四个用途**：① 别人/换机一条命令复现环境（`docker compose up -d` 起 PG+Redis，不用装 Windows 版）；
 ② 部署形态体验（生产里 langgraph-api 镜像+PG checkpoint 的形态；本项目 dev 不依赖）；
 ③ 零安装试用任意软件（容器删掉系统零残留，镜像缓存留 F:\Docker 秒起）；
-④ 面试叙事（"开发期为什么不用 Docker"=当时机器没有+dev 形态裁决 m00876；沙箱不声称容器级隔离 AGENTS §8）。
+④ 面试叙事（"开发期为什么不用 Docker"=当时机器没有+dev 形态裁决 m00876；沙箱隔离两档、部署形态已有容器级五行墙，AGENTS §8）。
 **不用它做**：日常三服务（PG=Windows 服务、platform/engine=后台 job）、沙箱隔离（进程级七条）、
 生产镜像构建（未做，§7 边界）。
 

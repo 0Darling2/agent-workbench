@@ -260,7 +260,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 ## 已知边界（如实记录）
 
 - 场景数据是 mock（冻结业务库 + 30 篇制度语料），但**工程与数字是真的**：所有验收数字可复跑复现。
-- 沙箱是进程级隔离（临时目录/超时强杀/环境白名单/`python -I`），**不声称容器级安全**。
+- 沙箱隔离分两档（2026-12-16 加固）：dev=进程级七条 + 代码级加固（Excel 公式拆弹 / PDF 动作扫描 / 资源墙 / 并发闸 / 审计台账），部署形态=容器级五行墙（no-new-privileges / cap_drop ALL / pids_limit / mem_limit / read_only）；**不声称内核级隔离**（无 gVisor/seccomp）。详见 [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) §8。
 - dev 形态管理端页面与部分只读 API 无鉴权（JWT 只覆盖 `/api/chat`、`/api/docs/**`、`/api/admin/**`）；`/api/threads/**` 知道 tid 可读。
 - 登录无限流；令牌无 refresh/吊销（ttl 12h，退出=清客户端）。
 - RRF vs 纯 dense 消融 delta=0（30 篇语料下 BM25 腿无增量），如实记录不硬凹。

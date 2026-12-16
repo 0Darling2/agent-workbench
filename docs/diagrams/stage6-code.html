@@ -5465,7 +5465,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <ul>
           <li>模型只交数据不写代码：攻击面从代码缩到一份受校验的 JSON</li>
           <li>没批准就下载 = 403；批准后才发签名链接，落盘再核一次 sha256</li>
-          <li>沙箱是进程级隔离，本机无 Docker，不声称容器级</li>
+          <li>沙箱隔离两档：dev 进程级+代码级加固，部署形态容器级五行墙；不声称内核级</li>
         </ul>
       </div>
     </div>
