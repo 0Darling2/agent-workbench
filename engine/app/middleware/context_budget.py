@@ -1,6 +1,6 @@
 """上下文工程（阶段 5 步骤6 / G5 断言4）：大结果 offload + 旧结果清理 + 自动摘要。
 
-三件事分工（教材同款三层，阈值按我们模型缩小，见 docs/阶段5设计.md §3.5）：
+三件事分工（教材同款三层，阈值按我们模型缩小，见 docs/design/阶段5设计.md §3.5）：
   1) offload（自研 wrap_tool_call）：单条工具结果超阈值 → 全文转存 state.large_tool_results，
      消息里只留 head5+tail5 预览 + 取回指引。为什么自研：纯 langchain 没有 deepagents 的
      FilesystemMiddleware/StateBackend，但机制等价——"大结果不进上下文，按需分段读"。

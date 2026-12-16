@@ -107,7 +107,7 @@ agent-workbench/
 ├─ docs/diagrams/     调用链与分支图（HTML 可交互 + PNG）
 ├─ docs/samples/      真实产出的报告样本（xlsx / pdf）
 ├─ docs/概念复习笔记.md  概念讲义（比喻+真数据+承重决策）
-├─ docs/评测集设计.md    评测规格与判分设计
+├─ docs/design/评测集设计.md    评测规格与判分设计
 └─ AGENTS.md          AI 协作公约（注释规范 / 决策纪律 / 架构红线）
 ```
 
@@ -157,7 +157,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 ## 路线进度（门禁制，不按日期）
 
 - ✔ G0 教材决策讲清 · ✔ G1 骨架 · ✔ G2 RAG+评测 · ✔ G3 MCP+审批+注册中心 · ✔ E1–E4 评测驱动取数 · ✔ G4 双侧容错 · ✔ G5 多智能体+记忆+上下文工程 · ✔ G6 沙箱交付 · ✔ G7 可观测+包装
-- 剩余为用户侧动作：按 [docs/演示脚本.md](docs/演示脚本.md) 录制 3 分钟 demo 视频；确认后仓库转公开。
+- 剩余为用户侧动作：按 [docs/guide/演示脚本.md](docs/guide/演示脚本.md) 录制 3 分钟 demo 视频；确认后仓库转公开。
 
 ## 文档索引
 
@@ -177,11 +177,11 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
 | [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照，Docker 与 compose 的真实位置 |
 | [docs/wiki/13-auth-jwt.md](docs/wiki/13-auth-jwt.md) | 用户认证 JWT：威胁模型（防/不防如实表）、PBKDF2、手写 JWT、零信任注入、评测同路真登录 |
-| [docs/G7-一页数字表.md](docs/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
-| [docs/演示脚本.md](docs/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
-| [docs/JD对照表.md](docs/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
+| [docs/guide/G7-一页数字表.md](docs/guide/G7-一页数字表.md) | **一页数字表**：全部验收数字的唯一出处（带报告文件索引） |
+| [docs/guide/演示脚本.md](docs/guide/演示脚本.md) | 3 分钟 demo：6 镜头 + 故障注入加映 |
+| [docs/guide/JD对照表.md](docs/guide/JD对照表.md) | 六份 JD → 本仓模块与证据数字映射 |
 | [docs/diagrams/](docs/diagrams/README.md) | **项目图解索引**：23 张图，每个代码文件夹一张（HTML 可交互 + PNG），含推荐阅读顺序 |
 | [docs/samples/](docs/samples/) | 真实产出的报告样本（Excel + PDF，经审批发布） |
 | [docs/概念复习笔记.md](docs/概念复习笔记.md) | 概念讲义：比喻 + 真数据 + 承重决策 + 自测 |
-| [docs/评测集设计.md](docs/评测集设计.md) | 评测规格冻结与判分设计 |
+| [docs/design/评测集设计.md](docs/design/评测集设计.md) | 评测规格冻结与判分设计 |
 | [AGENTS.md](AGENTS.md) | AI 协作公约（注释四层 / 决策纪律 / 架构红线） |

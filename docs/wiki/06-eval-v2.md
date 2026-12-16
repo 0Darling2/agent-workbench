@@ -2,7 +2,7 @@
 
 > 阶段：评测驱动子项目（E1 数据地基 → E2 冻结评测集 → **E3 判分器+runner+基线** → E4 取数通道+特征达标）。
 > 用户三原则（m02683）：**程序判分**（不用 LLM 裁判）/ **数据冻结**（参考日 2026-12-05 定死）/ **线上同路**（走生产 /api/chat，不走检索直连捷径）。
-> 配套：`docs/评测集设计.md`（规格）、`data/eval/eval_set_v2.json`（183 题冻结集）、`docs/wiki/05-metric-definitions.md`（口径）。
+> 配套：`docs/design/评测集设计.md`（规格）、`data/eval/eval_set_v2.json`（183 题冻结集）、`docs/wiki/05-metric-definitions.md`（口径）。
 
 ## 1. 链路图（线上同路）
 

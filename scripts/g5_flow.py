@@ -1,6 +1,6 @@
 """G5 验收流（阶段5）：四断言，全部走**线上同路**（platform /api/chat → engine 真实 agent）。
 
-断言（docs/阶段5设计.md §4）：
+断言（docs/design/阶段5设计.md §4）：
   1 异步不卡前台：start_async_research 拿到 task_id 后立刻问数值题仍成功；后台 run running→success；check 取回报告。
   2 跨会话记忆：thread A save_rule → thread B（同 user 同 preset）list_rules 能读到；重启后仍在（run-g5-memory.ps1）。
   3 preset 切换 + 记忆不串：audit 工具面无写/无异步；audit 读不到 opsintel 的规则；模型档位按 preset 生效 + 会话级 override。

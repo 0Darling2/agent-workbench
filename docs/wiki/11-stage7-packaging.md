@@ -2,7 +2,7 @@
 
 > 前置：wiki/08（容错）、wiki/09（多智能体）、wiki/10（沙箱交付）。
 > 门禁 G7（路线 md:99）：一页数字表 + demo 视频 + 每个 JD 指得到模块。
-> 结论：**G7 达成**（视频待按 `docs/演示脚本.md` 录制）。数字表=`docs/G7-一页数字表.md`。
+> 结论：**G7 达成**（视频待按 `docs/guide/演示脚本.md` 录制）。数字表=`docs/guide/G7-一页数字表.md`。
 
 ## 1. 本阶段做了什么（一图流）
 
@@ -107,5 +107,5 @@ uv run --project engine python scripts\ablation_rrf_vs_dense.py  # 报告落 eva
 - Docker 未装：用户机器内存紧张（空闲 ~1-2GB）；PG checkpoint 落库演示已给出不依赖 Docker 的
   部署形态证据。装 Docker 需启用 WSL2 + 重启一次 + 配内存上限，留作用户可选项。
 - admin 无鉴权（dev 形态，同源局域网演示定位）。
-- 按岗配件（通付盾 HyDE/Self-RAG 复现、03 ASR/TTS demo）未做，`docs/JD对照表.md` 如实标注。
+- 按岗配件（通付盾 HyDE/Self-RAG 复现、03 ASR/TTS demo）未做，`docs/guide/JD对照表.md` 如实标注。
 - 仓库转公开：等用户确认后执行 `gh repo edit --visibility public`（裁决 m00445：包装后转公开）。

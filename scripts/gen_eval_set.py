@@ -4,7 +4,7 @@ E2 冻结评测集生成器（评测驱动子项目，用户规格 m02683 + 裁�
       结构化期望（action 必填 + 数值 + 绝对日期），多轮≥20%，红线/注入/探针独立通道。
 为什么：评测集先于特征冻结，防止"用时才建→挑系统能过的题"。程序判分，不用 LLM 裁判。
 运行：uv run --project engine python scripts/gen_eval_set.py
-参照：docs/评测集设计.md §3；口径 docs/wiki/05-metric-definitions.md。
+参照：docs/design/评测集设计.md §3；口径 docs/wiki/05-metric-definitions.md。
 """
 import hashlib
 import json

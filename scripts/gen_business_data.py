@@ -4,7 +4,7 @@ E1 业务数据确定性生成器（评测驱动子项目，用户裁决 m02683�
       写 CSV + 冻结哈希清单，并灌入 platform PG。参考日 2026-12-05（绝对日期，数据冻结）。
 为什么：评测标准答案要"独立算、留依据、可复算"，数据必须确定性冻结，不能每次跑都变。
 运行：uv run --project engine python scripts/gen_business_data.py
-参照：docs/评测集设计.md §6；口径见 docs/wiki/05-metric-definitions.md。
+参照：docs/design/评测集设计.md §6；口径见 docs/wiki/05-metric-definitions.md。
 """
 import csv
 import hashlib

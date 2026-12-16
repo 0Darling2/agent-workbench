@@ -2,7 +2,7 @@
 
 > 阶段：评测驱动子项目 E4（E1 数据地基→E2 冻结评测集→E3 判分/线上同路→**E4 特征对着过**）。
 > 一句话：先有冻结标尺（183 题 v2.3），再建特征让 agent 对着标尺过；before/after 两张表证明增量。
-> 参照：docs/评测集设计.md、docs/wiki/05-metric-definitions.md（口径）、docs/wiki/06-eval-v2.md（E3）。
+> 参照：docs/design/评测集设计.md、docs/wiki/05-metric-definitions.md（口径）、docs/wiki/06-eval-v2.md（E3）。
 
 ## 1. 为什么是"评测驱动"而不是"先写功能再补测试"
 

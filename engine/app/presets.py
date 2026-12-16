@@ -34,7 +34,7 @@ _ASYNC_TOOLS = ["start_async_research", "check_async_task"]
 # publish_artifact 是 L2 不可逆对外发布，必须人工批准。拆两个工具=逼模型显式走一次审批。
 _DELIVERABLE_TOOLS = ["build_report", "publish_artifact"]
 
-# 上下文预算（阶段5设计.md §3.5：照教材按我们模型上下文缩小，便于演示触发）
+# 上下文预算（docs/design/阶段5设计.md §3.5：照教材按我们模型上下文缩小，便于演示触发）
 # offload_chars：工具结果超过这么多字符就转存 state + 预览（教材 20000 tokens≈80000 字符，我们 8000）
 # clear_trigger/clear_at_least/keep：旧工具结果清理（原生 ContextEditingMiddleware）
 # sum_tokens/sum_messages/sum_keep：自动摘要触发与保留（原生 SummarizationMiddleware）

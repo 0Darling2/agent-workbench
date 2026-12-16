@@ -148,8 +148,8 @@
   `scripts/pg_checkpoint_demo.py`（PostgresSaver 独立库演示写→新连接恢复），**不要**把 dev 服务器指向 PG。
 - 消融/实验脚本放 `scripts/`（入库），一次性探针放 `var/`（gitignore，验毕删）。
 - g1-check 断言 2 已从桩 marker 改为**真值 331**（E4 起 lookup_inventory 退役）；改评测口径时同步改验收脚本。
-- G7 交付物：`docs/G7-一页数字表.md`（数字唯一出处，改动需带 eval/reports 落盘证据）、
-  `docs/演示脚本.md`（6 镜头+故障注入加映）、`docs/JD对照表.md`（未做的配件如实标注）。
+- G7 交付物：`docs/guide/G7-一页数字表.md`（数字唯一出处，改动需带 eval/reports 落盘证据）、
+  `docs/guide/演示脚本.md`（6 镜头+故障注入加映）、`docs/guide/JD对照表.md`（未做的配件如实标注）。
 - 仓库转公开是**用户动作**（裁决 m00445）：`gh repo edit --visibility public`，agent 不自行执行。
 
 ## 10. 认证约定（JWT，2026-12 上线；方案裁决 m09983，细节 docs/wiki/13-auth-jwt.md）
