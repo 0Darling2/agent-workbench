@@ -1,9 +1,16 @@
-# engine 内部 REST 路由（阶段 2 / G2）。职责：RAG 入库/检索的内部契约面（只许 platform 与本地评测调）。
+# engine 内部 REST 路由（阶段 2 / G2；阶段 8 文档摄入增强加 base64 二进制通道）。
+# 职责：RAG 入库/检索的内部契约面（只许 platform 与本地评测调）。
 # 架构红线：engine 不对外——本路由挂在内网 :2024，浏览器只碰 platform :8080（SSE/上传/评测查询都经它）。
 # 契约②：双向 REST 带 X-Contract-Version；本阶段版本=1，platform 侧校验同值（DTO 阶段 3 立全）。
+# 版本纪律：加可选字段（content_b64）= 向后兼容演进，不升版本号——老调用方只传 content 照常工作；
+#   哪天改既有字段语义/删字段才升 2 并双轨过渡。
+import base64
+import binascii
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
+from app.rag.extract import ExtractError, extract_text
 from app.rag.ingest import ingest_document, rebuild_index
 from app.rag.retrieve import search
 from app.rag.store import list_documents
@@ -14,12 +21,16 @@ CONTRACT_VERSION = "1"
 
 class IngestReq(BaseModel):
     """入库请求：隔离三元组由调用方（platform/评测脚本）声明，阶段 3 换认证注入。
-    rebuild：批量重建开关（默认 True 单篇即时重建）；批量灌库传 False 只写 Chroma，批末调 /rebuild 一次。"""
+    rebuild：批量重建开关（默认 True 单篇即时重建）；批量灌库传 False 只写 Chroma，批末调 /rebuild 一次。
+    正文两选一（阶段 8）：content=已解码文本（评测/批量灌库脚本走这条，零改动兼容）；
+    content_b64=原始字节的 base64（platform 上传转发走这条）——解析判型在 engine（extract.py），
+    platform 不碰字节语义，两侧职责干净。两个都给以 content_b64 优先（二进制是更原始的事实）。"""
     user_id: str
     thread_id: str
     document_id: str
     filename: str
-    content: str
+    content: str = ""
+    content_b64: str | None = None
     rebuild: bool = True
 
 
@@ -42,8 +53,27 @@ def _check_contract(v: str | None) -> None:
 @router.post("/ingest")
 def ingest(req: IngestReq, x_contract_version: str | None = Header(None)) -> dict:
     _check_contract(x_contract_version)
+    content = _resolve_content(req)
     return ingest_document(req.user_id, req.thread_id, req.document_id,
-                           req.filename, req.content, req.rebuild)
+                           req.filename, content, req.rebuild)
+
+
+def _resolve_content(req: IngestReq) -> str:
+    """正文两通道的汇合点：content_b64（原始字节）优先走解析判型，content（已解码文本）直通。
+    为什么解析错误翻 400 而不是 500：坏文件/扫描版 PDF 是调用方能修的问题（业务错），
+    服务端没崩——话术原样透传（extract.py 的 ExtractError 都是给人看的中文）。"""
+    if req.content_b64:
+        try:
+            raw = base64.b64decode(req.content_b64, validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(400, "content_b64 不是合法 Base64 编码") from None
+        try:
+            return extract_text(req.filename, raw)
+        except ExtractError as exc:
+            raise HTTPException(400, str(exc)) from None
+    if not req.content:
+        raise HTTPException(400, "content 与 content_b64 至少要给一个（正文两选一，见 IngestReq 注释）")
+    return req.content
 
 
 @router.post("/rebuild")

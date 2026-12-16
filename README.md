@@ -221,6 +221,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | G6 | 沙箱交付：模型只给数据 → 隔离子进程渲染 Excel/PDF → 平台独立校验入库 → L2 审批发布 → 签名下载 | 6/6 断言：生成 22.9s、未发布/伪造令牌 403、批准后 sha256 一致、**产物含数据表与工具真值**、沙箱超时 62.8s 强杀引擎不崩 |
 | G7 | 可观测与包装：计费网关（微元整数账）、Vue3 管理端、YAML 自定义 preset、PG checkpoint 落库演示、单测补齐、RRF vs 纯 dense 消融 | 单任务平均成本 **¥0.0097**（7 calls 实测）；pytest 30 + JUnit 18 全绿——**单测抓到 chunking 死代码真 bug**（修复后 30 篇语料切片逐字不变，零回归）；消融 delta=0 如实记录 |
 | — | 用户认证 JWT（wiki/13）：登录 / PBKDF2 口令 / 手写三段式 JWT / 零信任注入 / 用户管理页 | 7+7 JUnit 安全用例钉死（alg=none、篡改、过期、异密钥全拒）；评测 183 题真登录重跑 **0.9617 零回退** |
+| 阶段8 | 文档摄入增强（wiki/14）：上传白名单扩到 **md/txt/pdf/pptx/docx**（学生传老师课件做语料）；magic bytes 判型、PPT 演讲者备注提取、`【第N页】`页码锚引用溯源；解析在 engine（platform 只验身份/白名单/体积） | 8 页课件上传 chunks=4；问答终稿逐字含"【第3页】+ 1968 NATO"锚点；假 xlsx/坏 pdf 均 400 如实拒；E4 冒烟 8/8 + 全量 183 题 **0.9727**（败题与基线同一组已知残差，零回退） |
 
 评测集两处标尺缺陷（占比口径、相似指标身份）经裁决修正并重冻结，全过程留痕。
 
@@ -254,6 +255,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
 | [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照；Docker 全栈实现记录与排障（§10） |
 | [docs/wiki/13-auth-jwt.md](docs/wiki/13-auth-jwt.md) | 用户认证 JWT：威胁模型（防/不防如实表）、PBKDF2、手写 JWT、零信任注入、评测同路真登录 |
+| [docs/wiki/14-doc-ingest-phase8.md](docs/wiki/14-doc-ingest-phase8.md) | 阶段8 文档摄入增强：多格式课件上传、magic bytes 判型、页码锚引用、职责边界修复 |
 
 ## 已知边界（如实记录）
 

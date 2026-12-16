@@ -1,5 +1,6 @@
 package com.opsintel.platform.engine;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -107,20 +108,24 @@ public class EngineClient {
     }
 
     /**
-     * 文档入库（阶段 2 / G2）：把 platform 收到的上传转给 engine 内部 RAG 入库链。
+     * 文档入库（阶段 2 / G2；阶段 8 改转发原始字节）：把 platform 收到的上传转给 engine 内部 RAG 入库链。
      * 契约②：带 X-Contract-Version=1；engine 侧版本不符会 400，宁可显式失败不静默错配。
-     * 隔离三元组由 platform 声明（阶段 3 起改认证上下文注入），engine 只负责执行。
+     * 阶段 8 起 content 字段换 content_b64（原始字节 base64）：解析判型在 engine（extract.py 按 magic bytes），
+     *   platform 不碰字节语义——Java 侧解析要拖 Apache POI 全家桶，Python 生态轻量成熟，能力归 engine。
+     *   契约加"可选字段"不升版本：老调用方（评测脚本）只传 content 照常工作，向后兼容演进。
+     * 隔离三元组由 platform 声明（JWT 上线后 userId 从令牌来），engine 只负责执行。
      * rebuild：批量重建开关——true 单篇即时重建 BM25；false 只写 Chroma，批末调 rebuildIndex() 一次。
      */
     public Mono<JsonNode> ingestDocument(String userId, String threadId, String documentId,
-                                         String filename, String content, boolean rebuild) {
+                                         String filename, byte[] rawBytes, boolean rebuild) {
         return webClient.post()
                 .uri("/internal/rag/ingest")
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("X-Contract-Version", "1")
                 .bodyValue(Map.of(
                         "user_id", userId, "thread_id", threadId,
-                        "document_id", documentId, "filename", filename, "content", content,
+                        "document_id", documentId, "filename", filename,
+                        "content_b64", Base64.getEncoder().encodeToString(rawBytes),
                         "rebuild", rebuild))
                 .retrieve()
                 .bodyToMono(JsonNode.class);

@@ -188,3 +188,27 @@
 - 本期未覆盖（如实记录，别当已防）：`/api/threads/**` 无鉴权（知道 tid 可读会话）、管理端及
   `/api/decisions|registry|billing|presets|artifacts` dev 开放（**用户管理除外**，需 admin 令牌）、
   登录无限流、localStorage XSS dev 接受、停用不吊销在线令牌（ttl 12h 内仍有效）。
+
+## 11. 阶段8 约定（文档摄入增强，2026-12-16；裁决 m10991 方案A 双线故事 + m11005 格式白名单）
+
+- 产品定位=**双线故事**：运营底盘（30 篇制度语料 + E4 0.9617 锚）不动，叠加学生线——
+  学生上传老师课件（pptx/docx/pdf）当语料，助手带页码引用回答。改场景不改底盘。
+- 上传白名单五型 **md/txt/pdf/pptx/docx**（DocController），体积 10MB；Excel/图片如实拒
+  （无 OCR、无表格语义），拒绝话术写清原因。扫描版 PDF 提不出字也拒，不做 OCR。
+- **解析在 engine 不在 platform**：DocController 只验身份(零信任)/白名单/体积，原始字节 base64 →
+  `POST /internal/rag/ingest`（契约头）→ `app/rag/extract.py extract_text(filename, raw)`。
+  判型信 magic bytes 不信扩展名（%PDF / PK\x03\x04 zip 分诊 ppt/ vs word/ / UTF-8→GB18030 试解码）。
+- 来源锚：pptx 每页`【第N页】`+文本框+表格+**演讲者备注**（考点常在备注区）；pdf 逐页`【第N页】`；
+  docx 逐段落**不加页码**（页码是渲染期事实，编了就是假引用）。切片仍走 400 字符合并流水线。
+- prompt 职责边界：BASE 准则3"非业务拒答"会把课件问题整类挡掉（冒烟两次实测：枚举措辞
+  "课件/讲义"不牢，docx 问"复习笔记"仍被拒且零工具调用）——修复在 prompts.py QUERY_ROUTING
+  加**硬触发条件**"凡用户提到自己上传/发送的文档材料（不限名称）并问其内容 → 必须先调
+  search_docs 再回答，不得按准则3拒答"；教训=路由规则写触发条件，别写名词枚举。
+  九条行为准则**逐字不动**（E4 锚），QUERY_ROUTING 四 preset 共享一处改全生效。
+- `server.error.include-message: always`（application.yml）：Boot 默认 never 会把
+  ResponseStatusException 的中文如实话术吞成裸 400（冒烟实测），门户只能显示"上传失败"。
+- dev engine 的 thread_id 必须 UUID（inmem_stream `_ensure_uuid` 硬校验）；自造短名打 /api/chat
+  会 400。不带 threadId 时 ChatController 自动 createThread——**冒烟/脚本一律不带 threadId**。
+- 依赖：engine/pyproject.toml `python-pptx>=1.0.2` / `python-docx>=1.2.0` / `pypdf>=7.4.0`
+  （惰性导入，模块加载不付启动成本）；造样脚本 scripts/make_sample_lecture.py（8页4备注，
+  第3页埋"软件危机/1968 NATO"锚点）。细节与冒烟证据 wiki/14-doc-ingest-phase8.md。

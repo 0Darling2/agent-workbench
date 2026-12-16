@@ -1,6 +1,7 @@
 package com.opsintel.platform.web;
 
-import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -19,15 +21,21 @@ import com.opsintel.platform.engine.EngineClient;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * 文档上传出口（阶段 2 / G2）。职责：浏览器/脚本上传制度文档的唯一入口，转 engine 内部入库链。
+ * 文档上传出口（阶段 2 / G2；阶段 8 扩多格式）。职责：浏览器/脚本上传语料文档的唯一入口，转 engine 内部入库链。
  * 架构红线：engine 不对外——上传必须经 platform。
  * JWT 收口（裁决 m09983）：上传是"身份承载口"（owner 写进隔离两元），userId 改从令牌 claims 取；
  * multipart 里的 userId 字段仅 auth 开关关闭时作旧行为回退（与 ChatController 同一纪律）。
- * 为什么 multipart 而不是 base64 JSON：文件语义天然 multipart，5MB 上限在 yml 配（防误传打爆内存）。
+ * 阶段 8 多格式（裁决 m11005 选 A）：支持 md/txt/pdf/pptx/docx（学生传老师课件做语料）；
+ * platform 只做扩展名白名单 + 转发原始字节（base64），解析判型在 engine（magic bytes）——
+ * 旧版把一切字节当 UTF-8 硬解，传 PPTX 会乱码入库（沉默故障），现已堵死。
+ * 为什么 multipart 而不是让前端发 base64 JSON：文件语义天然 multipart，10MB 上限在 yml 配（防误传打爆内存）。
  */
 @RestController
 @RequestMapping("/api/docs")
 public class DocController {
+
+    /** 扩展名白名单：收什么格式是产品决策，写在门口（engine 还有一道 magic bytes 实物验证，两层防线）。 */
+    private static final Set<String> ALLOWED_EXT = Set.of("md", "txt", "pdf", "pptx", "docx");
 
     private final EngineClient engine;
 
@@ -35,7 +43,7 @@ public class DocController {
         this.engine = engine;
     }
 
-    /** 上传一份 md/txt 制度文档；documentId 缺省用文件名去后缀（DOC-001.md → DOC-001）。
+    /** 上传一份语料文档（md/txt/pdf/pptx/docx）；documentId 缺省用文件名去后缀（第1讲.pptx → 第1讲）。
      *  rebuild 默认 true（单篇即时重建 BM25）；批量灌库传 false 只写 Chroma，批末调 /api/docs/rebuild 一次。 */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public JsonNode upload(@RequestParam("file") MultipartFile file,
@@ -47,10 +55,22 @@ public class DocController {
             throws Exception {
         String userId = resolveUserId(userIdParam, servletRequest);
         String filename = file.getOriginalFilename() == null ? "doc.md" : file.getOriginalFilename();
+        if (!isAllowed(filename)) {
+            // fail-loud 第一道闸：白名单外当场说清收了什么、拒了什么（不落到 engine 才报）
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "不支持的文件格式：" + extOf(filename) + "（只收 md/txt/pdf/pptx/docx；Excel/图片等如实拒绝，扫描版 PDF 无文字也会拒）");
+        }
         String docId = documentId != null ? documentId
                 : filename.replaceAll("\\.[^.]+$", "");
-        String content = new String(file.getBytes(), StandardCharsets.UTF_8);  // 语料约定 UTF-8
-        return engine.ingestDocument(userId, threadId, docId, filename, content, rebuild).block();
+        try {
+            // 原始字节直接转发：platform 不解码不解析（判型解析在 engine extract.py，职责分层）
+            return engine.ingestDocument(userId, threadId, docId, filename, file.getBytes(), rebuild).block();
+        } catch (WebClientResponseException e) {
+            // engine 的 400（坏文件/扫描版/超上限）原样透传状态码与话术，不吞成 500——
+            // 用户看到的是"没有提取到任何文本"这种人话，而不是 Whitelabel 空壳错误页
+            throw new ResponseStatusException(HttpStatus.valueOf(e.getStatusCode().value()),
+                    "文档入库被拒：" + e.getResponseBodyAsString(), e);
+        }
     }
 
     /** 批末统一重建 BM25：批量上传（rebuild=false）结束后调一次，避免逐篇全量重建（O(N²)→O(N)）。
@@ -83,5 +103,19 @@ public class DocController {
             return userIdParam; // opsintel.auth.enabled=false 的旧行为兼容（评测/调试逃生门）
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少身份：请带 JWT 令牌或 userId 参数");
+    }
+
+    /** 取小写扩展名（无点/尾点都归空串=必拒）。static 包私有：DocControllerExtTest 直接钉行为。 */
+    static String extOf(String filename) {
+        int dot = filename.lastIndexOf('.');
+        return dot < 0 || dot == filename.length() - 1
+                ? ""
+                : filename.substring(dot + 1).toLowerCase(Locale.ROOT);
+    }
+
+    /** 白名单判定。为什么用 Locale.ROOT：土耳其语 locale 下 "I".toLowerCase() 会变 "ı"——
+     *  扩展名比较必须与运行机器语言无关（经典 i18n 坑，一次写对）。 */
+    static boolean isAllowed(String filename) {
+        return ALLOWED_EXT.contains(extOf(filename));
     }
 }

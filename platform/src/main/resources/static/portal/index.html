@@ -226,15 +226,15 @@
   <!-- ============ 我的文档 ============ -->
   <section class="tab" id="tab-docs">
     <h1>我的文档</h1>
-    <div class="sub">上传制度文档（.md / .txt，UTF-8，≤5MB）→ 切片 + 双索引入库；清单按当前身份隔离显示。</div>
+    <div class="sub">上传语料文档（.md / .txt / .pdf / .pptx / .docx，≤10MB）→ 服务端按页提取文字 → 切片 + 双索引入库；清单按当前身份隔离显示。</div>
     <div class="card">
       <h2>上传</h2>
       <div class="row">
-        <input type="file" id="file" accept=".md,.txt" style="max-width:340px">
+        <input type="file" id="file" accept=".md,.txt,.pdf,.pptx,.docx" style="max-width:340px">
         <label style="color:var(--muted);font-size:12px"><input type="checkbox" id="rebuild" checked> 上传后立即重建检索索引</label>
         <button class="btn" id="upload">上传入库</button>
       </div>
-      <div class="hint">文档归属 = 当前登录账号（JWT 解析，前端不可自报）；documentId 缺省取文件名去后缀（如 DOC-031.md → DOC-031）。</div>
+      <div class="hint">课件 PPT 按页提取（含表格与演讲者备注），PDF 按页提取，入库后带【第N页】标记，可直接问"第 N 页讲了什么"；扫描版 PDF（纯图片无文字）当前不做 OCR，会如实报错拒收。文档归属 = 当前登录账号（JWT 解析，前端不可自报）；documentId 缺省取文件名去后缀（如 第1讲.pptx → 第1讲）。</div>
     </div>
     <div class="card">
       <h2>我的文档清单 <button class="ghost" id="docs-refresh" style="float:right;padding:3px 10px;font-size:12px">刷新</button></h2>
@@ -458,14 +458,16 @@ function addMsg(role, html) {
 }
 /** 新手引导只在对话区为空时显示；有消息就收起（新会话再回来）。 */
 function syncHero() { $('hero').style.display = $('log').children.length ? 'none' : 'block'; }
-// 示例问题：全是真实可答的（数据来自冻结业务库/语料），点了填进输入框可以改了再发
+// 示例问题：全是真实可答的，点了填进输入框可以改了再发。
+// 前三条数据来自冻结业务库/制度语料（开箱可答）；后三条是学生场景（裁决 m11005 选 A 双线故事），
+// 需先跑 scripts/make_sample_lecture.py 生成示例课件并在「我的文档」上传，答案带【第N页】页码回指。
 const CHIPS = [
   '华东仓 SKU-001 现在库存多少件？',
-  '华东仓 SKU-001 的库存周转天数是多少？',
-  '全仓周转天数排行前 3 名',
-  'SKU-001 的默认安全库存是多少？',
   '周转异常按制度怎么判定？',
   '帮我建一张滞销处理工单',
+  '我上传的课件里"软件危机"是怎么定义的？在哪一页？',
+  '帮我总结上传讲义的要点',
+  '课件备注里老师划的考点是什么？',
 ];
 function renderChips() {
   $('chips').innerHTML = CHIPS.map((q, i) => `<button class="chip" data-i="${i}">${q}</button>`).join('');

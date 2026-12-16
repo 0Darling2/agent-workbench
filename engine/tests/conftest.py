@@ -36,3 +36,9 @@ def scorer():
 def chunking():
     """app/rag/chunking.py（切片器，纯函数）。"""
     return load_module_from_file("_chunking_under_test", ENGINE_ROOT / "app" / "rag" / "chunking.py")
+
+
+@pytest.fixture(scope="session")
+def extract():
+    """app/rag/extract.py（阶段 8 文档解析器，纯函数 + 惰性三方导入，无 app 包依赖）。"""
+    return load_module_from_file("_extract_under_test", ENGINE_ROOT / "app" / "rag" / "extract.py")
