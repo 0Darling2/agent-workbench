@@ -18,6 +18,25 @@ import json
 import sys
 from pathlib import Path
 
+# 档1.1 公式注入前缀：单元格字符串以这些开头时强制按纯文本落盘。
+# 打的是"产物攻击下游人"：openpyxl 默认把 "=..." 存成**活公式**（data_type='f'），
+# 恶意 spec 塞 "=cmd|'/C calc'!A0" 之类进表格，审批者/下载者打开 xlsx 即执行。
+# "+ - @ \t \r" 一并中和是 OWASP 注入前缀全名单（CSV 场景同样致命，这里统一防）。
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _append_safe(ws, row: list) -> None:
+    """写一行并中和公式注入（档1.1）。
+    做法：append 后回扫该行，把命中前缀的字符串格 data_type 强制改回 's'（文本）。
+    为什么改类型而不改内容：内容一字不动（证据保真，审批者看到的与数据一致），
+      Excel 对文本型格子只显示不执行——拆弹不毁证。
+    为什么回扫而非逐格预检：openpyxl 的 'f' 推断发生在 value 绑定瞬间，
+      append 之后统一纠偏比复刻它的绑定逻辑更不易漏。"""
+    ws.append(row)
+    for cell in ws[ws.max_row]:
+        if isinstance(cell.value, str) and cell.value[:1] in _FORMULA_PREFIXES:
+            cell.data_type = "s"   # 覆盖 openpyxl 对 "=..." 的 'f'（公式）推断
+
 
 def build_xlsx(spec: dict, out: Path) -> None:
     """渲染 Excel。入参规格与输出路径；无返回（写文件）。
@@ -31,9 +50,10 @@ def build_xlsx(spec: dict, out: Path) -> None:
     wb = Workbook()
     overview = wb.active
     overview.title = "概览"
-    overview.append(["报告标题", spec["title"]])
-    overview.append(["参考日", spec.get("as_of", "")])
-    overview.append(["摘要", spec.get("summary", "")])
+    # 档1.1：所有写入走 _append_safe（概览三行同样可被注入——title/summary 都来自 spec）
+    _append_safe(overview, ["报告标题", spec["title"]])
+    _append_safe(overview, ["参考日", spec.get("as_of", "")])
+    _append_safe(overview, ["摘要", spec.get("summary", "")])
     overview["A1"].font = Font(bold=True)
     overview.column_dimensions["A"].width = 16
     overview.column_dimensions["B"].width = 80
@@ -52,11 +72,11 @@ def build_xlsx(spec: dict, out: Path) -> None:
             n += 1
         used.add(name)
         ws = wb.create_sheet(name)
-        ws.append(table["columns"])
+        _append_safe(ws, table["columns"])
         for cell in ws[1]:
             cell.font = Font(bold=True)
         for row in table["rows"]:
-            ws.append(row)  # 数值原样写入，保持可计算
+            _append_safe(ws, row)  # 数值原样写入保持可计算；字符串中和公式注入（档1.1）
         for ci in range(1, len(table["columns"]) + 1):
             ws.column_dimensions[get_column_letter(ci)].width = 18
     wb.save(out)

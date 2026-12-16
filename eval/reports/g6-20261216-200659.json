@@ -1,0 +1,41 @@
+{
+  "passed": 7,
+  "total": 7,
+  "results": [
+    {
+      "name": "1 生成并过校验",
+      "passed": true,
+      "detail": "group=4f4d58a7 kinds=['pdf', 'xlsx'] status=['verified', 'verified'] 前台耗时=22.2s"
+    },
+    {
+      "name": "2 未发布/伪造令牌被拒",
+      "passed": true,
+      "detail": "无令牌=403 伪造=403"
+    },
+    {
+      "name": "3 发布需审批",
+      "passed": true,
+      "detail": "status=APPROVAL_REQUIRED decision=bf808920"
+    },
+    {
+      "name": "4 批准后可下载且完整",
+      "passed": true,
+      "detail": "status=PUBLISHED 下载sha匹配=True 大小=3462"
+    },
+    {
+      "name": "5 交付物内容可用（含数据表与工具真值）",
+      "passed": true,
+      "detail": "sheets=[('概览', 3), ('库存与周转关键指标', 3)] 有数据表=True 含工具真值331=True"
+    },
+    {
+      "name": "6 沙箱超时强杀且引擎不崩",
+      "passed": true,
+      "detail": "耗时=75.2s 工具报超时=True 引擎健康=True"
+    },
+    {
+      "name": "7 审计台账与产物对账（成败都入账）",
+      "passed": true,
+      "detail": "台账8行 交付物sha对账=True 超时失败入账=True"
+    }
+  ]
+}

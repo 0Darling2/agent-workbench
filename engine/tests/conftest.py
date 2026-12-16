@@ -42,3 +42,18 @@ def chunking():
 def extract():
     """app/rag/extract.py（阶段 8 文档解析器，纯函数 + 惰性三方导入，无 app 包依赖）。"""
     return load_module_from_file("_extract_under_test", ENGINE_ROOT / "app" / "rag" / "extract.py")
+
+
+@pytest.fixture(scope="session")
+def sandbox_runner():
+    """app/sandbox/runner.py（沙箱执行器，纯标准库模块级——ctypes/openpyxl 都是惰性导入）。"""
+    return load_module_from_file("_sandbox_runner_under_test",
+                                 ENGINE_ROOT / "app" / "sandbox" / "runner.py")
+
+
+@pytest.fixture(scope="session")
+def build_report():
+    """app/sandbox/build_report.py（沙箱内固定生成器；openpyxl/reportlab 在函数内惰性导入，
+    模块加载本身零副作用——它本来就是"被执行的脚本"不是"被 import 的包成员"）。"""
+    return load_module_from_file("_build_report_under_test",
+                                 ENGINE_ROOT / "app" / "sandbox" / "build_report.py")

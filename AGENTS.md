@@ -114,7 +114,14 @@
   不引入"模型写任意代码再执行"的路径（提示注入会升级成任意代码执行）。
 - 沙箱七条隔离：临时目录跑完即删 / `timeout=30` 强杀 / **环境白名单不给任何密钥** / `python -I` /
   输出截断 4000 / 产物白名单 + magic bytes / 体量上限（8 小节 200 行 10 列 20MB）。
-  **沙箱不依赖 Docker、不声称容器级隔离**（无 jail / 网络禁用 / cgroup / 降权；本机 Docker 已装但只用于部署形态 compose）。
+  **沙箱不依赖 Docker 运行**；隔离分两档（2026-12-16 加固，用户裁决"档1+档2"）：
+  dev=进程级（Windows 上另有 Job Object 资源墙 512MB+8 进程，Linux 如实降级记账），
+  部署=容器级（compose engine 五行：no-new-privileges/cap_drop ALL/pids_limit 256/mem_limit 1g/
+  read_only+sandbox 卷）。不声称内核级隔离（无 gVisor/seccomp）。细节 wiki/10 §8。
+- 恶意数据防护（档1，dev/部署都生效）：Excel 公式拆弹（`=`/`+`/`-`/`@` 前缀 `'`）/
+  PDF 动作脚本扫描拒收（/JS /Launch /OpenAction 等，合法 reportlab 产物零误杀）/
+  并发闸 Semaphore(2) 超额 `SANDBOX_BUSY` 不排队 / 审计台账 `engine/.sandbox/audit.jsonl`
+  append-only 成败都入账（写失败不阻断产物；gitignore）。
 - **校验含最低内容要求**：至少一个小节；要 Excel 就必须至少一张带数据行的表格。
   理由：只校验格式会让空壳报告一路绿灯发布（G6 真实发生过）。
 - 校验与落盘在 **platform**（`ArtifactService.receive` 独立重算 sha256），engine 不自证。
@@ -124,7 +131,8 @@
 - 后台 `deep_research` 只给 `build_report`，**不给 publish**（不可逆对外动作回前台由人批准）。
 - 故障注入状态是**进程内**的：harness 必须用 HTTP 打开服务端开关并走真实对话验证，
   不能在本进程 `set_fault` 后直接调工具（会假失败/假成功）。
-- G6 验收：`scripts/run-g6.ps1`（6 断言，含"解析真正下载到的字节"确认产物非空壳）。
+- G6 验收：`scripts/run-g6.ps1`（**7 断言**，含"解析真正下载到的字节"确认产物非空壳、
+  "审计台账对账"确认下载产物 sha256 对上台账成功行且超时失败也入账）。
 
 ## 9. 阶段7 约定（计费 / 管理端 / 测试 / 包装）
 

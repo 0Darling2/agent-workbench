@@ -133,5 +133,50 @@
 ## 7. 边界
 
 - 本地目录存储：无跨机分发能力；换对象存储只需替换 `ArtifactService` 的落盘与签名两段。
-- 进程级沙箱：非容器隔离，见 §3。
+- 沙箱隔离分两档（详见 §8）：dev 形态=进程级（Windows 上另有 Job Object 资源墙），
+  部署形态=容器级五行墙；都不声称内核级隔离（无 gVisor/seccomp）。
 - 发布后台报告需前台接手（设计如此，不是缺陷）。
+
+---
+
+## 8. 加固增量（2026-12-16，用户裁决"档1+档2"）
+
+背景：原沙箱是"进程级"——`python -I` + 环境白名单 + timeout=30 + magic bytes，
+够防"事故"（写错、资源失控），不够防"恶意 spec"（公式注入、PDF 动作脚本），也没有审计。
+加固分两档：**档1 代码级**在 dev 与部署两形态都生效；**档2 容器级**只在部署形态生效。
+
+### 档1（代码级，`engine/app/sandbox/`）
+
+| 加固 | 防什么 | 机制 |
+|---|---|---|
+| Excel 公式拆弹 | `=`/`+`/`-`/`@` 开头的单元格被 Excel 当公式执行 | `build_report.py _append_safe()` 前缀 `'`，强制按文本显示 |
+| PDF 动作扫描 | `/JS /JavaScript /Launch /EmbeddedFile /OpenAction /AA /RichMedia /XFA` 等动作脚本 | `runner.py` 收到产物字节后扫描，命中即整次 run 拒收；合法 reportlab 产物零误杀（pytest 钉死） |
+| 资源墙 | 渲染子进程吃爆内存/开进程海 | Windows：ctypes Job Object（512MB + 8 进程 + KILL_ON_JOB_CLOSE）；Linux：静默降级并如实记账（容器墙兜底）；psutil 缺失跳过（jobReason 入账） |
+| 并发闸 | 多轮渲染同时跑互相拖死 | `threading.Semaphore(2)` 非阻塞获取，超额立即 `SANDBOX_BUSY`——**不排队**（排队会拖住前台对话） |
+| 审计台账 | "沙箱跑过什么"无凭无据 | `engine/.sandbox/audit.jsonl` append-only，成败都入账：runId/spec 摘要/每产物 sha256/耗时/资源墙命中/子进程返回码/错误。写台账失败不阻断产物（可用性优先）；台账 gitignore |
+
+### 档2（容器级，`docker-compose.yml` engine 服务，五行换一级隔离）
+
+`security_opt: no-new-privileges:true` + `cap_drop: ALL` + `pids_limit: 256` +
+`mem_limit: 1g` + `read_only: true`（可写点=chroma/bm25/checkpoints/**sandbox** 四卷 + tmpfs /tmp）。
+渲染子进程继承全部容器墙，一行新代码不写。
+
+### 实测证据（2026-12-16）
+
+- pytest 41→**47**（新增 `test_sandbox_escape.py` 六条：公式拆弹/动作脚本拒收/真 PDF 零误杀/
+  资源墙记账/并发闸/台账双记账）。真坑一条：测试环境 numpy 链接的 OpenBLAS 在沙箱内 mmap
+  系统目录撞资源墙 → conftest 固定 `OPENBLAS_NUM_THREADS=1`。
+- G6 **7/7 PASS**：新增断言7"审计台账与产物对账"——下载到的产物 sha256 必须在台账有对应成功行，
+  断言6 的超时失败也必须入账（只记成功不记失败的账本不是账本）。
+  报告 `eval/reports/g6-20261216-200659.json`（台账8行、sha对账=True、超时入账=True）。
+- 部署形态：加固后重建容器实测 CapEff/Prm/Inh/Bnd 全零、NoNewPrivs=1、`/etc` 写拒绝
+  （Read-only file system）、`/tmp` 与 sandbox 卷可写；容器内真跑渲染 OK=True，台账如实记
+  `isolation={level:process, jobObject:false, jobReason:non-windows, platform:linux}`
+  （档1 资源墙是 Windows 专属，Linux 由档2 容器墙兜底——隔离档位诚实记账）；
+  宿主 18080 线上同路聊天终稿含真值 331。
+
+### 边界如实
+
+- 没有 gVisor/Firecracker/seccomp 系统调用过滤；档1 资源墙仅 Windows dev 机生效。
+- 沙箱防的是"模型供数据 + 固定渲染脚本"路径上的事故与恶意数据；
+  "模型写任意代码再执行"的路径**不存在**（设计红线，见 §2），加固不改变这条红线。

@@ -201,6 +201,25 @@ async def main() -> int:
                timed_out and elapsed >= 25 and health.get("ok") is True,
                f"耗时={elapsed:.1f}s 工具报超时={timed_out} 引擎健康={health.get('ok')}")
 
+        # ---------- 断言7：审计台账与交付物对得上账（档1.5，裁决 m11381 新增） ----------
+        # 为什么放最后：前 6 条已经真跑过至少两次渲染（断言1 成功出产物、断言6 超时被杀），
+        # 台账必须两笔都在——成功那笔用**下载到的产物 sha256** 对账（记的就是交付的），
+        # 失败那笔必须有 error=SANDBOX_TIMEOUT。只记成功不记失败的账本不是账本。
+        # dev 形态断言：台账文件与 harness 同机（部署形态的台账在容器卷里，档2 已另行实证）。
+        audit_path = ROOT / "engine" / ".sandbox" / "audit.jsonl"
+        ok7, detail7 = False, "台账文件不存在"
+        if audit_path.exists():
+            records = [json.loads(line) for line in
+                       audit_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+            delivered = next((r for r in records
+                              if any(f.get("sha256") == sha_pdf for f in r.get("files", []))), None)
+            timeout_logged = any(r.get("ok") is False and r.get("error") == "SANDBOX_TIMEOUT"
+                                 for r in records)
+            ok7 = delivered is not None and delivered.get("ok") is True and timeout_logged
+            detail7 = (f"台账{len(records)}行 交付物sha对账={delivered is not None} "
+                       f"超时失败入账={timeout_logged}")
+        record("7 审计台账与产物对账（成败都入账）", ok7, detail7)
+
     return _finish()
 
 

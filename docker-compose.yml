@@ -65,6 +65,17 @@ services:
   engine:
     build: ./engine
     # 不映射任何宿主端口（红线：engine 不对外）
+    # ── 档2：容器级沙箱加固（五行换一级隔离，裁决 m11381）──
+    # 沙箱渲染子进程继承下面全部容器墙：部署形态从"进程级"升"容器级"，
+    # 一行新代码不写；每形态实际保什么见 runner.py 文件头保证矩阵与阶段6设计.md。
+    security_opt:
+      - no-new-privileges:true   # 任何子进程永远不能提权（堵 setuid/capability 提权路）
+    cap_drop: [ALL]              # 剥掉全部 Linux capabilities（容器内 root 也无特权可用）
+    pids_limit: 256              # 进程数墙（fork 炸弹上限）
+    mem_limit: 1g                # 内存墙（与 dev 形态 Job Object 512MB 同向，容器给全栈留余量）
+    read_only: true              # 根文件系统只读：可写点只有下面挂的卷 + tmpfs /tmp
+    tmpfs:
+      - /tmp                     # 系统/Python 临时文件
     env_file:
       - ./engine/.env               # 模型密钥等真值只从这里进进程环境，绝不进镜像层
     environment:
@@ -84,6 +95,7 @@ services:
       - chroma:/app/engine/.chroma          # RAG dense 索引
       - bm25:/app/engine/.bm25              # RAG 稀疏索引 + chunk 登记表
       - checkpoints:/app/engine/.langgraph_api  # dev 服务器 checkpoint（.pckl 刷盘）
+      - sandbox:/app/engine/.sandbox        # 沙箱审计台账（audit.jsonl 跨容器重启持久；read_only 根下的可写点）
     depends_on:
       platform:
         condition: service_healthy   # engine 启动即连 MCP/注册表，platform 必须先就绪
@@ -104,3 +116,4 @@ volumes:
   chroma:
   bm25:
   checkpoints:
+  sandbox:
