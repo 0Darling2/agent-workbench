@@ -1,0 +1,6 @@
+# 构建上下文瘦身 + 防敏感/防脏层：Dockerfile 只 COPY pom.xml 和 src，
+# 但整个 platform/ 目录都会被打包上传给 daemon，target（几百 MB 的本机构建产物）必须排除。
+target/
+.idea/
+*.iml
+.mvn/wrapper/maven-wrapper.jar

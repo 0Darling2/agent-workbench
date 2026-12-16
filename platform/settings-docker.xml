@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 容器构建专用 Maven settings（platform/Dockerfile 第一阶段挂载）。
+     为什么单独一份：宿主机的 settings.xml 指向 F:\devtools\maven-repo（Windows 路径），
+     容器里用不了；镜像构建走阿里云 public 仓（Central 的境内镜像），不依赖代理。 -->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+  <mirrors>
+    <mirror>
+      <id>aliyun-public</id>
+      <name>Aliyun Public Mirror</name>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven.aliyun.com/repository/public</url>
+    </mirror>
+  </mirrors>
+</settings>

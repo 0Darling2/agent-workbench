@@ -122,7 +122,7 @@ sequenceDiagram
 | engine | Python 3.13 · LangGraph 1.2 / langchain 1.5 · langchain-mcp-adapters · Chroma（嵌入式向量）· bm25s + jieba · 百炼 text-embedding-v3 / gte-rerank-v2 · openpyxl / reportlab（沙箱内生成 Excel/PDF） |
 | 模型 | 百炼 qwen-plus（主）→ qwen-flash（fallback）；DeepSeek 跨平台末跳已就绪待 key |
 | 评测 | 自研程序判分器 + 线上同路 runner，run/case 落 platform 库（append-only）；单测 pytest（engine/tests）+ JUnit5（platform/src/test） |
-| 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI · Docker Desktop（部署形态体验） |
+| 基建 | PostgreSQL（双库）· Redis · uv · Maven · gh CLI · Docker Desktop（部署形态全栈 compose） |
 
 ## 仓库结构
 
@@ -167,6 +167,23 @@ scripts/g1-check.ps1; scripts/g2-check.ps1; scripts/g3-check.ps1
 scripts/run-eval-v2.ps1                 # 183 题线上同路评测
 scripts/run-g4.ps1                      # 双侧故障注入，出成功率/P95 表
 ```
+
+### 部署形态：Docker 一条命令起全栈（与 dev 共存）
+
+有 Docker Desktop（WSL2）时，不装本机 PG/Redis/JDK/Python 也能跑起整个系统：
+
+```powershell
+cd agent-workbench
+copy engine\.env.example engine\.env   # 填 OPENAI_API_KEY（百炼）
+docker compose up -d --build           # postgres + redis + platform + engine 四容器
+# 门户 http://127.0.0.1:18080/portal/ · 管理端 http://127.0.0.1:18080/admin/ · 玩完 docker compose down
+```
+
+宿主端口刻意与 dev 形态错开（15432/16379/18080），两套可同时跑；建库→迁移→冻结业务数据在
+postgres 首启时自动重放（`infra/docker-migrate.sh` + `docker-seed-business.sh`，数据与评测真值
+逐字节一致）；engine 容器**不映射宿主端口**（红线：engine 不对外，SSE 只经 platform 代理）。
+实测 up→四容器全 healthy 约 40 秒，容器栈真聊返回与 dev 相同的真值 331。实现细节、代理坑与
+排障链见 [wiki/12 §10](docs/wiki/12-deployment.md)。
 
 ### 访问入口
 
@@ -231,7 +248,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 | [docs/wiki/09-multiagent-memory.md](docs/wiki/09-multiagent-memory.md) | 多智能体 / preset 切换 / 记忆 / 上下文预算（G5） |
 | [docs/wiki/10-sandbox-delivery.md](docs/wiki/10-sandbox-delivery.md) | 沙箱交付与审批发布（G6） |
 | [docs/wiki/11-stage7-packaging.md](docs/wiki/11-stage7-packaging.md) | 计费 / 管理端 / 测试 / 消融与包装（G7） |
-| [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照，Docker 与 compose 的真实位置 |
+| [docs/wiki/12-deployment.md](docs/wiki/12-deployment.md) | 部署形态：dev / 部署 / 生产对照；Docker 全栈实现记录与排障（§10） |
 | [docs/wiki/13-auth-jwt.md](docs/wiki/13-auth-jwt.md) | 用户认证 JWT：威胁模型（防/不防如实表）、PBKDF2、手写 JWT、零信任注入、评测同路真登录 |
 
 ## 已知边界（如实记录）
@@ -241,6 +258,7 @@ scripts/run-g5.ps1; scripts/run-g6.ps1        # 多智能体 / 沙箱交付验�
 - dev 形态管理端页面与部分只读 API 无鉴权（JWT 只覆盖 `/api/chat`、`/api/docs/**`、`/api/admin/**`）；`/api/threads/**` 知道 tid 可读。
 - 登录无限流；令牌无 refresh/吊销（ttl 12h，退出=清客户端）。
 - RRF vs 纯 dense 消融 delta=0（30 篇语料下 BM25 腿无增量），如实记录不硬凹。
+- 部署镜像里 engine 跑的仍是 `langgraph dev` 服务器（官方 langgraph-api 生产镜像需 LangSmith 授权，超出教学项目范围）；无 CI/CD、多副本、负载均衡。
 
 ## License
 

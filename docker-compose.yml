@@ -1,19 +1,106 @@
-# 本地基础设施：一个 Postgres 实例装两个库（业务/平台 与 engine checkpoint 分离），一个 Redis。
-# 为什么双库：platform 与 engine 的数据归属不同（路线 v2 数据归属约定），互不迁移互不锁表。
-# 为什么现在就要 Redis：阶段 3 起熔断计数/登录态/发现缓存都用它；G1 先起着不用。
+# 部署形态：一条命令拉起全栈四容器（postgres + redis + platform + engine）。
+#   docker compose up -d --build   → http://127.0.0.1:18080/portal/（管理端 /admin/）
+# 与本机 dev 形态**共存**：宿主端口全部错开（15432/16379/18080），不占本机
+# Windows 服务 postgresql-x64-16 的 5432、Redis 的 6379、dev platform 的 8080（wiki/12 §3 坑一劳永逸）。
+# 数据归属红线在容器里同样成立：platform 库=业务/注册/评测/计费/决策，engine 库=记忆；
+#   checkpoint 仍落 engine 容器内 .langgraph_api 卷（裁决 m00876：dev 服务器不指 PG）。
+# 为什么 engine 没有 ports：红线"engine 不对外，SSE 只经 platform 代理"——
+#   容器网络里 platform 用 http://engine:2024 内网直达，宿主浏览器永远够不着它。
 services:
   postgres:
     image: postgres:16
     environment:
-      POSTGRES_PASSWORD: opsintel   # 本地开发口令；生产走环境变量注入，不写死
+      POSTGRES_PASSWORD: opsintel   # 本地演示口令；生产走环境变量注入，不写死
     ports:
-      - "5432:5432"
+      - "15432:5432"                # 错开本机 5432；容器互联走内网 5432，与映射无关
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro  # 首次启动自动建双库
+      # initdb.d 按文件名顺序执行且仅空卷首启跑一次：01 建双库 → 02 按版本号重放迁移 → 03 灌冻结业务数据
+      - ./infra/init-db.sql:/docker-entrypoint-initdb.d/01-init-db.sql:ro
+      - ./infra/docker-migrate.sh:/docker-entrypoint-initdb.d/02-docker-migrate.sh:ro
+      - ./infra/docker-seed-business.sh:/docker-entrypoint-initdb.d/03-seed-business.sh:ro
+      - ./infra/migrations:/migrations:ro
+      - ./data/business:/business:ro   # E1 冻结 CSV（seed=20261205，哈希见 freeze.json）
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   redis:
     image: redis:7
     ports:
-      - "6379:6379"
+      - "16379:6379"                # 错开本机 Redis 服务
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  platform:
+    build: ./platform
+    ports:
+      - "18080:8080"                # 错开本机 dev platform；门户/管理端都从这个口进
+    environment:
+      # application.yml 占位符的容器侧取值：数据源指 compose 内网服务名，engine 同理
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/opsintel_platform
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: opsintel
+      ENGINE_BASE_URL: http://engine:2024
+      # .wslconfig 给 WSL2 限了 3GB 内存，JVM 默认按宿主内存 1/4 估算会超配——显式压堆
+      JAVA_TOOL_OPTIONS: -Xmx512m -XX:MaxMetaspaceSize=256m
+    volumes:
+      - artifacts:/data/artifacts   # 交付物落盘卷：容器重建不丢已发布产物
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # temurin JRE 镜像无 curl/wget：用 bash /dev/tcp 探端口（Tomcat 上下文就绪后才监听）
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 10s
+      timeout: 3s
+      start_period: 40s
+      retries: 6
+
+  engine:
+    build: ./engine
+    # 不映射任何宿主端口（红线：engine 不对外）
+    env_file:
+      - ./engine/.env               # 模型密钥等真值只从这里进进程环境，绝不进镜像层
+    environment:
+      # environment 优先级高于 env_file：把 .env 里指向 127.0.0.1 的地址改成 compose 内网名
+      PLATFORM_BASE_URL: http://platform:8080
+      PLATFORM_MCP_URL: http://platform:8080/mcp
+      # 记忆库（agent_rules）：rules.py 缺失即 RuntimeError，必须显式给（V7 迁移建的表）
+      RULES_DATABASE_URI: postgresql://postgres:opsintel@postgres:5432/opsintel_engine
+      # Redis（模型重试计数，model_resilience.py）：.env 里的 127.0.0.1 在容器网络指向容器自己，改内网名
+      REDIS_URI: redis://redis:6379/0
+      # 容器内自调用/内网互访不走代理；显式清空代理变量防 Docker Desktop 注入
+      # （127.0.0.1:7897 在容器网络里指向容器自己，会把内网请求全劫死；模型是境内 DashScope 直连）
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      NO_PROXY: 127.0.0.1,localhost,platform,postgres,redis
+    volumes:
+      - chroma:/app/engine/.chroma          # RAG dense 索引
+      - bm25:/app/engine/.bm25              # RAG 稀疏索引 + chunk 登记表
+      - checkpoints:/app/engine/.langgraph_api  # dev 服务器 checkpoint（.pckl 刷盘）
+    depends_on:
+      platform:
+        condition: service_healthy   # engine 启动即连 MCP/注册表，platform 必须先就绪
+      postgres:
+        condition: service_healthy   # rules.py 启动即连记忆库（RULES_DATABASE_URI），库没起会 RuntimeError
+      redis:
+        condition: service_healthy   # 重试计数连 Redis（缺失 fail-open，但按就绪序起更干净）
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:2024/ok', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s              # langgraph dev 冷启动要装图建索引，给足 90s
+      retries: 8
+
 volumes:
   pgdata:
+  artifacts:
+  chroma:
+  bm25:
+  checkpoints:

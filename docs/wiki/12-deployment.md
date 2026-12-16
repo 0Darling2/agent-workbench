@@ -5,10 +5,10 @@
 
 ## 0. 一句话结论
 
-**Docker 不是必装。** 本项目 dev 形态（三个常驻脚本）能跑通全部 G1–G7 验收、23 张图的链路和管理端；
-唯一属于"部署形态"的差异点（engine checkpoint 落 PG）已由 `scripts/pg_checkpoint_demo.py` **独立证明**，
-不需要 Docker。装 Docker 只服务两件事：体验 `docker compose` 起基础设施、预演生产容器化——按 §5 的
-"腾内存姿势"装即可。
+**Docker 不是必装，但部署形态已于 2026-12-16 真实现（§10）。** 本项目 dev 形态（三个常驻脚本）能跑通全部 G1–G7 验收、23 张图的链路和管理端；
+唯一属于"部署形态"的差异点（engine checkpoint 落 PG）已由 `scripts/pg_checkpoint_demo.py` **独立证明**。
+现在的 `docker-compose.yml` 是**全栈四容器**（postgres+redis+platform+engine，两个 Dockerfile 多阶段构建），
+一条 `docker compose up -d --build` 起完整系统，端口与本机 dev 错开共存。
 
 ## 1. 三种形态对照
 
@@ -33,6 +33,11 @@
          部署/生产=docker-compose.yml（PG16+Redis7）或云托管。
 ```
 
+> **实现落点注记（2026-12-16，§10）**：本仓实现的"部署形态"= 表中第二列，唯一如实偏差是
+> engine 容器内跑的仍是 `langgraph dev` 服务器（inmem runtime + .pckl 卷），**不是**官方
+> langgraph-api 生产镜像——后者由 `langgraph build` 产出且需 LangSmith 授权，超出教学项目边界。
+> 容器化的价值主张不变：一条命令复现全栈、环境零污染、与 dev 形态共存。
+
 ## 2. 为什么 dev 不指向 PG（红线复盘）
 
 - 公开 dev 服务器**固定 inmem runtime**：`POSTGRES_URI` 设了也被忽略，`DATABASE_URI` 会被覆写成
@@ -45,7 +50,10 @@
 - 复跑（需先预灌 engine/.env，PG 在跑）：
   `uv run --project engine python scripts/pg_checkpoint_demo.py` → 末行 PASS。
 
-## 3. docker-compose.yml 用法与三个坑
+## 3. 旧版基础设施 compose 的三个坑（历史记录，2026-12-16 已被 §10 新版化解）
+
+> 本节描述的是**旧版** docker-compose.yml（仅 postgres+redis，端口直映 5432/6379）。新版全栈
+> compose 用错位端口 15432/16379/18080 化解坑①②，用 initdb 自动重放迁移+灌数化解坑③。原表保留作排障史证。
 
 compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init-db.sql` 首启自动建双库，
 数据卷 pgdata）+ `redis:7`，端口映射 5432/6379。
@@ -91,9 +99,9 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 
 ## 7. 边界（没做的，如实）
 
-- 没构建 engine/platform 的生产镜像（无 Dockerfile；langgraph-api 镜像属 `langgraph build` 产物，留待真部署时做）。
+- ~~没构建 engine/platform 的生产镜像~~ → **2026-12-16 已构建**（§10）：platform 多阶段 Maven→JRE、engine python:3.12-slim+uv。仍如实的边界：engine 镜像内跑 `langgraph dev`（官方 langgraph-api 生产镜像需 LangSmith 授权）；镜像无签名/无漏洞扫描。
 - 没有 CI/CD、多副本、负载均衡、监控告警。
-- 管理端 `/admin/` dev 形态**无鉴权**，生产必须加认证再暴露。
+- 管理端 `/admin/` dev 形态**除用户管理外无鉴权**，生产必须加认证再暴露（容器栈同样，18080 别裸奔公网）。
 
 ## 8. Docker/WSL2 安装排障链（2026-12-15 实测，全程证据在案）
 
@@ -141,9 +149,68 @@ compose 内容（19 行）：`postgres:16`（口令 opsintel，挂 `./infra/init
 镜像缓存保留（postgres:16 667MB / hello-world 25.9kB，在 F:\Docker vhdx）。
 踩坑：PS5.1 把中文 SQL 字面量按 GBK 传给 psql 报 `invalid byte sequence for encoding "UTF8"`→演练 SQL 全 ASCII。
 
-**compose 使用注意**：docker-compose.yml 映射 5432/6379，与本机 PG 服务/Redis 服务**端口冲突**；
-要体验先管理员 `net stop postgresql-x64-16`（Redis 服务同名停），`docker compose up -d` 玩完
-`docker compose down` 再 `net start` 回来。数据在容器卷里，down 默认不删卷（`-v` 才删）。
+**compose 使用注意（历史，已被 §10 新版取代）**：旧版 docker-compose.yml 映射 5432/6379，与本机 PG 服务/Redis 服务**端口冲突**；
+新版全栈 compose 端口错位（15432/16379/18080），**无需再停本机服务**。数据在容器卷里，down 默认不删卷（`-v` 才删）。
 
 **命令小抄**：`docker ps`/`ps -a` 看在跑/看全部；`images` 看缓存；`run -d --name X -p 外:内 -e 键=值 镜像`
 起容器；`exec X cmd` 进容器执行；`logs X` 看日志；`rm -f X` 删容器；`compose up -d/down` 一套起/收。
+
+## 10. 部署形态 Docker 化实现记录（2026-12-16，全程实测）
+
+> 触发：用户裁决"录频的动作不需要，Docker 部署需要实现"。目标不是"写个 Dockerfile 摆着"，
+> 而是 `docker compose up -d --build` 后**端到端真跑通**：登录→聊天→工具真值→计费落库全链验证。
+
+### 10.1 交付物清单
+
+| 文件 | 职责 | 关键设计 |
+|---|---|---|
+| `platform/Dockerfile` | Spring Boot 主后端镜像 | 多阶段：maven:3.9-eclipse-temurin-17 编译 fat jar → eclipse-temurin:17-jre 运行；先 COPY pom 单独拉依赖（层缓存：改代码不重下几百 MB 依赖） |
+| `platform/settings-docker.xml` | 容器内 Maven 配置 | 阿里云 public 镜像（宿主 settings.xml 指 F:\devtools 是 Windows 路径，容器用不了；构建不依赖代理） |
+| `platform/.dockerignore` | 构建上下文瘦身 | 排 `target/`（几百 MB 本地产物） |
+| `engine/Dockerfile` | LangGraph 引擎镜像 | python:3.12-slim + pip 装 uv（阿里云源）；`uv sync --frozen --no-dev --no-install-project`（项目无 build-system，代码从工作目录 import）；WORKDIR=/app/engine 必须与仓库层级一致（store.py 向上三级推导 ENGINE_DIR，.chroma/.bm25/.langgraph_api 卷才挂得对）；CMD 带 `--n-jobs-per-worker 5 --no-browser --no-reload --host 0.0.0.0` |
+| `engine/.dockerignore` | **防密钥进镜像层** | 排 `.env`（真实 API key）、`.chroma/ .bm25/ .langgraph_api/`（本机 dev 产物）——镜像层一旦含密钥，删文件也留在历史层 |
+| `infra/docker-migrate.sh` | 容器库迁移重放 | initdb 02-：显式列 V2→V10 九个文件钉死顺序（字母序会把 V10 排在 V2 前）；V7 灌 opsintel_engine 库（数据归属红线）；不用 Flyway（无该依赖，且两个 V8 同号文件会被 Flyway 拒绝） |
+| `infra/docker-seed-business.sh` | 冻结业务数据灌库 | initdb 03-：psql `\copy` 从挂载的 `data/business/*.csv` 灌四表——CSV 是 E1 冻结产物（seed=20261205）且已入 git，任何人 clone 后容器数据与评测真值逐字节一致 |
+| `docker-compose.yml`（重写） | 全栈四容器编排 | 见 10.2 |
+| `application.yml`（微改） | 连接串可注入 | datasource url/username/password 与 engine.base-url 加 `${ENV:默认值}` 占位——dev 零影响（不设 env 走原默认值），容器侧经 environment 覆写 |
+
+### 10.2 compose 编排要点（每条都有理由）
+
+- **端口错位共存**：15432/16379/18080（宿主）——不占本机 PG 服务 5432、Redis 6379、dev platform 8080，两套形态可同时跑（旧版三坑之首从此消失）。
+- **engine 无 ports 映射**（红线"engine 不对外"在容器网络的表达）：platform 走内网 `http://engine:2024`；`docker compose ps` 里 engine 只显示 `2024/tcp`（expose 非 publish）。
+- **environment 覆写 .env**（compose 里 environment 优先级高于 env_file）：`PLATFORM_BASE_URL=http://platform:8080`、`PLATFORM_MCP_URL`、`RULES_DATABASE_URI`（缺失即 RuntimeError）、`REDIS_URI=redis://redis:6379/0`（.env 的 127.0.0.1 在容器网络指向容器自己）；显式清空 `HTTP_PROXY/HTTPS_PROXY` + `NO_PROXY` 含服务名（防 Docker Desktop 注入代理劫死内网互访；模型走境内 DashScope 直连不需要代理）。
+- **就绪序**：postgres/redis healthy → platform healthy → engine 启动（engine 起来就连 MCP/注册表/记忆库，顺序反了会空转报错）；platform 的 `JAVA_TOOL_OPTIONS=-Xmx512m`（.wslconfig 限 WSL2 3GB，JVM 默认按宿主内存 1/4 估算会超配）。
+- **健康检查三种探针**（按镜像里有什么工具选）：postgres=pg_isready；platform=`bash -c 'echo > /dev/tcp/127.0.0.1/8080'`（temurin JRE 镜像无 curl/wget；Tomcat 上下文就绪后才监听端口，TCP 可连≈应用就绪）；engine=python urllib 打 `/ok`。
+- **五个命名卷**：pgdata / artifacts（交付物，容器重建不丢已发布产物）/ chroma / bm25 / checkpoints（.langgraph_api，裁决 m00876 的 dev 落盘形态在容器里的等价物）。
+
+### 10.3 排障实录（当天两个真坑）
+
+1. **BuildKit 解析基础镜像元数据直连 auth.docker.io 失败**（`failed to fetch anonymous token ... connectex`），而同一时刻 `docker pull` 走代理正常——daemon 拉镜像与 BuildKit 元数据解析走的路径不同，Docker Desktop 重启后 System proxy 只对 daemon 生效稳定。解法：**预拉基础镜像**（`docker pull maven:3.9-eclipse-temurin-17 eclipse-temurin:17-jre python:3.12-slim`）后 BuildKit 直接用本地镜像，不再触网。教训：拉不动先分清是 daemon 还是 buildkit 在报错。
+2. **首版 up 后聊天查不到 331**：V4 迁移只建表不灌数（业务数据是 `scripts/gen_business_data.py` 灌的，且其连接串写死 127.0.0.1:5432 够不着容器的 15432）。解法不选"改生成器"而选 **initdb 第三步从冻结 CSV `\copy`**——CSV 已入 git 且哈希冻结，可复现性更强（生成器重跑虽同 seed 确定性一致，但多一个 Python 依赖环节）。
+
+### 10.4 端到端验收数字（全实测，非声称）
+
+| 断言 | 结果 |
+|---|---|
+| `docker compose build`（依赖走阿里云镜像） | EXIT=0，两镜像产出，约 6 分钟（基础镜像已预拉） |
+| `docker compose up -d` → 四容器全 healthy | **16–33 秒**（postgres 首启含建库+9 迁移+4 CSV 灌数） |
+| 容器库数据 | inventory_snapshot=**4500**（30天×3仓×50SKU）· orders=**5000** · sku=50 · tool_registry=10 · app_user=4 · agent_rules 表在 opsintel_engine 库 |
+| `GET :18080/actuator/health` | `{"status":"UP"}` |
+| `GET :18080/portal/` | HTTP 200（38599 字节） |
+| alice 真登录 | HTTP 200，userId=u_ops_alice，token 192 字符 |
+| 真聊天"华东仓 SKU-001"（SSE 过容器栈+DashScope 真调模型） | 终稿逐字 **"WH-EAST SKU-001 在 2026-12-05 库存=331 件"**；事件流 thread/metadata/messages·partial/complete 与 dev 形态一致 |
+| 计费落容器库 | billing_usage 2 行 qwen-plus（in=4872/4977，costMicros=4017+4051=**8068 微元≈¥0.008**） |
+| dev 形态不受影响 | 8080/2024/5432/6379 全部仍由宿主进程持有；engine 容器仅 expose 无宿主映射 |
+
+### 10.5 使用与复位
+
+```powershell
+cd agent-workbench
+docker compose up -d --build     # 起全栈（首次约 6 分钟构建，之后秒级）
+# 门户 http://127.0.0.1:18080/portal/  管理端 http://127.0.0.1:18080/admin/
+docker compose logs -f engine    # 看日志
+docker compose down              # 收（保数据卷）
+docker compose down -v           # 收+清卷（下次 up 重新建库灌数，约 40 秒）
+```
+
+边界重申：18080 只对本机演示负责，别裸奔公网（管理端除用户管理外无鉴权）；内存紧张时先 `docker compose down` 再干别的（WSL2 上限 3GB 见 §5）。

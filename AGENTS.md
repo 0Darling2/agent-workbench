@@ -43,7 +43,9 @@
 - PostgreSQL 16：`F:\devtools\PostgreSQL\16\`（程序+数据，用户裁决 C 盘空间紧张）；
   psql=`F:\devtools\PostgreSQL\16\bin\psql.exe`；:5432；超管 postgres/opsintel（仅本地）。
 - Redis：本机服务 :6379。Docker Desktop 已装（2026-12-15，WSL2 backend，安装排障见 wiki/12 §8）；
-  日常 dev 仍不依赖它，docker-compose.yml 供部署形态体验（先看 wiki/12 §3 三坑）。
+  日常 dev 仍不依赖它。docker-compose.yml 已实现**部署形态全栈四容器**（2026-12-16：platform/engine
+  各有 Dockerfile，宿主端口 15432/16379/18080 与 dev 错位共存，engine 不映射宿主端口守红线；
+  建库→迁移→冻结业务数据走 initdb 三步序列 infra/docker-*.sh；实现与排障实录见 wiki/12 §10）。
 - uv 缓存：用户级 `UV_CACHE_DIR=F:\devtools\uv-cache`；Maven 仓库 `F:\devtools\maven-repo`（~/.m2/settings.xml）。
 - 模型：默认阿里云百炼 DashScope compatible-mode（base_url=https://dashscope.aliyuncs.com/compatible-mode/v1，
   MODEL_NAME=qwen-plus；一把 key 调 100+ 模型，用户裁决 m00362）；备选 DeepSeek（.env 内有注释切换法）；
@@ -112,7 +114,7 @@
   不引入"模型写任意代码再执行"的路径（提示注入会升级成任意代码执行）。
 - 沙箱七条隔离：临时目录跑完即删 / `timeout=30` 强杀 / **环境白名单不给任何密钥** / `python -I` /
   输出截断 4000 / 产物白名单 + magic bytes / 体量上限（8 小节 200 行 10 列 20MB）。
-  **本机无 Docker，不声称容器级隔离**（无 jail / 网络禁用 / cgroup / 降权）。
+  **沙箱不依赖 Docker、不声称容器级隔离**（无 jail / 网络禁用 / cgroup / 降权；本机 Docker 已装但只用于部署形态 compose）。
 - **校验含最低内容要求**：至少一个小节；要 Excel 就必须至少一张带数据行的表格。
   理由：只校验格式会让空壳报告一路绿灯发布（G6 真实发生过）。
 - 校验与落盘在 **platform**（`ArtifactService.receive` 独立重算 sha256），engine 不自证。

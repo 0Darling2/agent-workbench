@@ -1,0 +1,12 @@
+# 防密钥进镜像 + 防本地产物污染构建层：
+# .env 有真实 API key，COPY . . 之前必须排除（镜像层一旦含密钥，删文件也留在历史层里）。
+.env
+# 本机 dev 跑出来的索引与 checkpoint（容器用命名卷从零建，不带宿主旧数据）
+.chroma/
+.bm25/
+.langgraph_api/
+# 缓存类
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/

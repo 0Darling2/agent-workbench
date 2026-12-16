@@ -15,10 +15,12 @@ spring:
           mcp-endpoint: /mcp          # engine 的 MultiServerMCPClient 连这个端点
         tool-change-notification: true  # 启停工具时通知已连接客户端 list_changed
   datasource:
-    # platform 业务库（与 engine checkpoint 库分离=数据归属红线）；口令仅本地开发用
-    url: jdbc:postgresql://127.0.0.1:5432/opsintel_platform
-    username: postgres
-    password: opsintel
+    # platform 业务库（与 engine checkpoint 库分离=数据归属红线）；口令仅本地开发用。
+    # 为什么加 ${ENV:默认值} 占位：容器部署形态里 127.0.0.1 是容器自己，必须由 compose 注入
+    # postgres 服务名地址；默认值保持 dev 形态原样，本机跑零变化（部署形态见 wiki/12）。
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://127.0.0.1:5432/opsintel_platform}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:opsintel}
   servlet:
     multipart:
       max-file-size: 5MB      # 制度文档上传上限：md/txt 语料远小于此，防误传大文件打爆内存
@@ -31,7 +33,9 @@ spring:
         cachecontrol:
           no-store: true
 engine:
-  base-url: http://127.0.0.1:2024   # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器
+  # engine 的 langgraph dev 地址；仅内网可达，不暴露给浏览器。
+  # 占位理由同 datasource：容器里要改成 compose 内网名 http://engine:2024。
+  base-url: ${ENGINE_BASE_URL:http://127.0.0.1:2024}
 # 阶段3：审批通行证 HMAC 密钥与有效期。
 opsintel:
   approval:
